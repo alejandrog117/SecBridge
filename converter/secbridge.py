@@ -1,0 +1,30 @@
+from inputs.suricata import read_suricata
+from ocsf.mapper import map_suricata_flow
+from outputs.splunk import send_to_splunk
+import json
+
+OUTPUT_FILE = "../data/ocsf_events.jsonl"
+
+def main():
+    print("SecBridge: Starting connector...")
+
+    for event in read_suricata():
+        try:
+            # Convert Suricata event to OCSF
+            ocsf_event = map_suricata_flow(event)
+
+            # Save the normalized event locally
+            with open(OUTPUT_FILE, "a") as file:
+                file.write(json.dumps(ocsf_event) + "\n")
+
+            # Forward the event to Splunk
+            send_to_splunk(ocsf_event)
+
+            print("SecBridge: Event processed successfully")
+
+        except Exception as error:
+            print(f"SecBridge error: {error}")
+
+if __name__ == "__main__":
+    main()
+
