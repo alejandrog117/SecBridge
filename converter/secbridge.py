@@ -1,3 +1,4 @@
+from ocsf.dns_mapper import map_suricata_dns
 from ocsf.alert_mapper import map_suricata_alert
 from inputs.suricata import read_suricata
 from ocsf.mapper import map_suricata_flow
@@ -19,6 +20,9 @@ def main():
 
             elif event_type == "alert":
                 ocsf_event = map_suricata_alert(event)
+
+            elif event_type == "dns":
+                ocsf_event = map_suricata_dns(event)
 
             else:
                 continue

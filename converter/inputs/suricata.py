@@ -19,7 +19,7 @@ def read_suricata():
 
             try:
                 event = json.loads(line)
-                if event.get("event_type") in ("flow", "alert"):
+                if event.get("event_type") in ("flow", "alert", "dns"):
                     yield event
 
             except json.JSONDecodeError:

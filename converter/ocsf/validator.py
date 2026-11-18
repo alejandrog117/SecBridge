@@ -1,6 +1,6 @@
 
 def validate_ocsf_event(event):
-    # Required fields for our initial Network Activity format
+    # Fields required by both supported event types
     required_fields = {
         "class_uid": int,
         "category_uid": int,
@@ -8,31 +8,61 @@ def validate_ocsf_event(event):
         "type_uid": int,
         "time": int,
         "severity_id": int,
-        "metadata": dict,
-        "src_endpoint": dict,
-        "dst_endpoint": dict,
-        "connection_info": dict
+        "metadata": dict
     }
 
     for field, expected_type in required_fields.items():
-        if field not in event:
-            print(f"Validation failed: Missing {field}")
+        if type(event.get(field)) is not expected_type:
+            print(f"Validation failed: Missing or invalid {field}")
             return False
 
-        if type(event[field]) is not expected_type:
-            print(f"Validation failed: Invalid type for {field}")
+    class_uid = event["class_uid"]
+
+    # Validate supported event classifications
+    if class_uid == 4001:
+        if event["category_uid"] != 4:
+            print("Validation failed: Invalid Network Activity category")
             return False
 
-    # Verify Network Activity classification
-    if event["class_uid"] != 4001:
-        print("Validation failed: Incorrect class_uid")
+        additional_fields = {
+            "src_endpoint": dict,
+            "dst_endpoint": dict,
+            "connection_info": dict
+        }
+
+    elif class_uid == 2004:
+        if event["category_uid"] != 2:
+            print("Validation failed: Invalid Detection Finding category")
+            return False
+
+        additional_fields = {
+            "finding_info": dict
+        }
+
+    elif class_uid == 4003:
+        if event["category_uid"] != 4:
+            print("Validation failed: Invalid DNS Activity category")
+            return False
+
+        additional_fields = {
+            "src_endpoint": dict,
+            "dst_endpoint": dict,
+            "query": dict
+        }
+
+    else:
+        print("Validation failed: Unsupported OCSF class")
         return False
 
-    if event["category_uid"] != 4:
-        print("Validation failed: Incorrect category_uid")
-        return False
+    for field, expected_type in additional_fields.items():
+        if type(event.get(field)) is not expected_type:
+            print(f"Validation failed: Missing or invalid {field}")
+            return False
 
-    if event["type_uid"] != event["class_uid"] * 100 + event["activity_id"]:
+    # Verify type_uid
+    expected_type_uid = class_uid * 100 + event["activity_id"]
+
+    if event["type_uid"] != expected_type_uid:
         print("Validation failed: Incorrect type_uid")
         return False
 
@@ -49,3 +79,4 @@ def validate_ocsf_event(event):
 
     print("SecBridge: Basic validation passed!")
     return True
+
