@@ -1,3 +1,4 @@
+from ocsf.alert_mapper import map_suricata_alert
 from inputs.suricata import read_suricata
 from ocsf.mapper import map_suricata_flow
 from outputs.splunk import send_to_splunk
@@ -11,7 +12,16 @@ def main():
     for event in read_suricata():
         try:
             # Convert Suricata event to OCSF
-            ocsf_event = map_suricata_flow(event)
+            event_type = event.get("event_type")
+
+            if event_type == "flow":
+                ocsf_event =map_suricata_flow(event)
+
+            elif event_type == "alert":
+                ocsf_event = map_suricata_alert(event)
+
+            else:
+                continue
 
             # Save the normalized event locally
             with open(OUTPUT_FILE, "a") as file:
