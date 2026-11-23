@@ -4,7 +4,7 @@ from pathlib import Path
 from datetime import datetime, timezone
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / "converter"))
+sys.path.insert(0, str(ROOT / "src"))
 
 from ocsf.mapper import map_suricata_flow
 from ocsf.alert_mapper import map_suricata_alert
@@ -114,6 +114,34 @@ def main():
 
     print(f"SecBridge Test Results: {passed}/3 passed")
     return 0 if passed == 3 else 1
+
+
+def test_suricata_flow():
+    name, event, mapper, expected_class = generate_events()[0]
+
+    converted = mapper(event)
+
+    assert converted["class_uid"] == expected_class
+    assert validate_ocsf_event(converted)
+
+
+def test_suricata_alert():
+    name, event, mapper, expected_class = generate_events()[1]
+
+    converted = mapper(event)
+
+    assert converted["class_uid"] == expected_class
+    assert validate_ocsf_event(converted)
+
+
+def test_suricata_dns():
+    name, event, mapper, expected_class = generate_events()[2]
+
+    converted = mapper(event)
+
+    assert converted["class_uid"] == expected_class
+    assert validate_ocsf_event(converted)
+
 
 
 if __name__ == "__main__":

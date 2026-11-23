@@ -37,7 +37,7 @@ Open an Ubuntu terminal and run:
 
 ```bash
 git clone https://github.com/alejandrog117/SecBridge.git
-cd SecBridge/converter
+cd SecBridge/src
 ```
 
 ### 3. Configure Suricata
@@ -68,7 +68,7 @@ In Splunk Enterprise:
 
 ### 5. Run SecBridge
 
-From the `converter` directory, enter your Splunk HEC token:
+From the `src` directory, enter your Splunk HEC token:
 
 ```bash
 read -rsp "Enter Splunk HEC token: " SPLUNK_HEC_TOKEN

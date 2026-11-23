@@ -1,17 +1,15 @@
+# Python virtual environment
+.venv/
+
 # Python cache
 __pycache__/
 *.pyc
+.pytest_cache/
 
-# Environment variables and secrets
+# Local security logs
+/data/
+
+# Credentials and secrets
 .env
 .env.*
-*.pem
-*.key
-
-# Generated event data
-data/*.jsonl
-data/*.log
-
-# Editor files
-.vscode/
-.idea/
+!.env.example
