@@ -1,6 +1,6 @@
 # Python virtual environment
 .venv/
-
+config/config.yaml
 # Python cache
 __pycache__/
 *.pyc

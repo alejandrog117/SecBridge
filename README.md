@@ -1,54 +1,136 @@
+
 # SecBridge
 
 **A Modular Security Log Connector Using OCSF**
 
-SecBridge is a Python-based cybersecurity project developed for CSC 499 Senior Design. Its purpose is to collect security logs from different sources, convert them into a standardized format using the Open Cybersecurity Schema Framework (OCSF), and forward them to Security Information and Event Management (SIEM) platforms.
+SecBridge is a Python-based cybersecurity project developed for CSC 499 Senior Design. Its purpose is to collect security logs, normalize them using the Open Cybersecurity Schema Framework (OCSF), store them locally, and forward them to Security Information and Event Management (SIEM) platforms.
 
-The goal is to make security log integration easier by reducing the need to build separate connectors for every log source and SIEM.
+The goal is to simplify security log integration by reducing the need for separate connectors for each log source and SIEM.
 
 ## How It Works
 
-SecBridge follows a simple process:
-
-**Security Log Sources → SecBridge → OCSF Normalization → SIEM Platforms**
+**Security Log Sources → SecBridge → OCSF Normalization → Local Storage / SIEM**
 
 1. **Collect:** Read security events from supported log sources.
-2. **Normalize:** Convert events into a common format based on OCSF.
+2. **Normalize:** Convert events into a common OCSF-based format.
 3. **Store:** Save normalized events locally as JSON Lines (JSONL).
-4. **Forward:** Send normalized events to a supported SIEM for monitoring and analysis.
+4. **Forward:** Send normalized events to supported SIEM platforms.
 
-## How to Use and Test SecBridge
+## Current Features
+
+- Suricata flow, alert, and DNS event processing
+- OCSF-based event normalization
+- Local JSONL storage
+- Splunk Enterprise forwarding through HTTP Event Collector (HEC)
+- YAML configuration files
+- Configurable input and storage paths
+- Optional Splunk forwarding
+- Automated testing with pytest
+
+## Project Structure
+
+```text
+SecBridge/
+├── config/
+│   ├── config.example.yaml
+│   └── config.yaml          # Local configuration (Git ignored)
+├── data/                    # Normalized events
+├── src/
+│   ├── config_loader.py
+│   ├── secbridge.py
+│   ├── inputs/
+│   │   └── suricata.py
+│   ├── ocsf/
+│   │   ├── mapper.py
+│   │   ├── alert_mapper.py
+│   │   └── dns_mapper.py
+│   └── outputs/
+│       └── splunk.py
+├── tests/
+│   ├── test_secbridge.py
+│   └── test_config.py
+└── README.md
+```
+
+## Installation and Setup
 
 ### 1. Requirements
 
-Before running SecBridge, you will need:
-
-- Python 3
+- Python 3 and pip
 - Ubuntu Linux with Suricata installed
-- Splunk Enterprise with HTTP Event Collector (HEC) enabled
-- A valid Splunk HEC token
-- Network connectivity between Ubuntu and Splunk
-
-Currently, SecBridge supports Suricata flow events as input and Splunk Enterprise as output.
+- PyYAML
+- pytest (for testing)
+- Splunk Enterprise with HEC enabled (optional)
 
 ### 2. Download SecBridge
 
-Open an Ubuntu terminal and run:
-
 ```bash
 git clone https://github.com/alejandrog117/SecBridge.git
-cd SecBridge/src
+cd SecBridge
 ```
 
-### 3. Configure Suricata
+### 3. Create a Virtual Environment
 
-Make sure Suricata is running:
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Install the required packages:
+
+```bash
+python -m pip install PyYAML pytest
+```
+
+### 4. Configure SecBridge
+
+Copy the example configuration:
+
+```bash
+cp config/config.example.yaml config/config.yaml
+```
+
+Edit your local configuration:
+
+```bash
+nano config/config.yaml
+```
+
+Example:
+
+```yaml
+inputs:
+  suricata:
+    enabled: true
+    path: /var/log/suricata/eve.json
+
+storage:
+  enabled: true
+  path: data/normalized.jsonl
+
+outputs:
+  splunk:
+    enabled: false
+    url: https://YOUR_SPLUNK_IP:8088
+    token_env: SPLUNK_HEC_TOKEN
+    verify_ssl: true
+```
+
+The complete configuration also contains placeholders for planned integrations such as Zeek, syslog, Wazuh, and Graylog.
+
+Set `splunk.enabled` to `false` if you only want to normalize and store events locally.
+
+Set it to `true` when Splunk forwarding is configured.
+
+### 5. Configure Suricata
+
+Verify that Suricata is running:
 
 ```bash
 sudo systemctl status suricata
 ```
 
-Verify that Suricata is generating events:
+Check its events:
 
 ```bash
 sudo tail -f /var/log/suricata/eve.json
@@ -56,19 +138,21 @@ sudo tail -f /var/log/suricata/eve.json
 
 Press `Ctrl + C` to stop viewing the logs.
 
-### 4. Configure Splunk
+The user running SecBridge must have permission to read the Suricata log.
+
+### 6. Configure Splunk (Optional)
 
 In Splunk Enterprise:
 
-1. Navigate to **Settings → Data Inputs → HTTP Event Collector**.
-2. Enable HEC in Global Settings.
-3. Create a new HEC token.
+1. Navigate to Settings → Data Inputs → HTTP Event Collector.
+2. Enable HEC.
+3. Create a HEC token.
 4. Select or create an index named `secbridge`.
-5. Ensure that port `8088` is accessible from Ubuntu.
+5. Ensure the Splunk server is reachable from the computer running SecBridge.
 
-### 5. Run SecBridge
+Update `config/config.yaml` with your Splunk server address.
 
-From the `src` directory, enter your Splunk HEC token:
+Enter your HEC token securely:
 
 ```bash
 read -rsp "Enter Splunk HEC token: " SPLUNK_HEC_TOKEN
@@ -76,49 +160,105 @@ echo
 export SPLUNK_HEC_TOKEN
 ```
 
-Ensure the Splunk HEC endpoint in the connector configuration points to your Splunk server's IP address and port `8088`.
+Do not store the token in GitHub or in the configuration file.
 
-Start the connector:
+For a local lab using a self-signed certificate, `verify_ssl: false` can be used temporarily. Use certificate verification for production deployments.
 
-```bash
-sudo --preserve-env=SPLUNK_HEC_TOKEN python3 secbridge.py
-```
+### 7. Run SecBridge
 
-SecBridge will begin monitoring new Suricata flow events, converting them to OCSF-based JSON, and forwarding them to Splunk.
-
-### 6. Test the Connector
-
-Generate network traffic from another machine or VM, such as Kali Linux:
+From the project directory:
 
 ```bash
-ping -c 4 <UBUNTU_IP>
+python src/secbridge.py
 ```
 
-Suricata should capture the traffic and generate flow events. Some flow records may appear after the connection ends or times out.
+SecBridge monitors new Suricata events, normalizes supported event types, and stores them locally.
 
-In the Ubuntu terminal, SecBridge should display messages such as:
+If Splunk is enabled, it also attempts to forward events to the configured HEC endpoint.
 
-```text
-SecBridge: Starting connector...
-SecBridge: Waiting for Suricata events...
-SecBridge: Event sent to Splunk
-SecBridge: Event processed successfully
+Press `Ctrl + C` to stop the connector.
+
+## Testing SecBridge
+
+### 1. Run Automated Tests
+
+```bash
+python -m pytest tests/ -v
 ```
 
-### 7. Verify Events in Splunk
+The current test suite contains seven tests covering:
 
-Open Splunk Enterprise and run:
+- Configuration loading
+- Suricata configuration
+- Storage configuration
+- Path resolution
+- Suricata flow mapping
+- Suricata alert mapping
+- Suricata DNS mapping
+
+### 2. Generate DNS Events
+
+With SecBridge running, open another terminal:
+
+```bash
+nslookup example.com
+```
+
+Suricata should generate DNS events if it is monitoring the relevant traffic.
+
+### 3. Verify Local Storage
+
+Check the number of stored events:
+
+```bash
+wc -l data/normalized.jsonl
+```
+
+View recent events:
+
+```bash
+tail -n 5 data/normalized.jsonl
+```
+
+If you configured a different storage path, use that path instead.
+
+### 4. Verify Splunk Forwarding
+
+In Splunk Enterprise, search:
+
+```spl
+index=secbridge
+```
+
+For DNS events:
+
+```spl
+index=secbridge class_uid=4003
+```
+
+For network flow events:
 
 ```spl
 index=secbridge class_uid=4001
 ```
 
-Set the time range to **All time** if necessary.
+Set the search time range appropriately.
 
-If events appear with OCSF fields such as `src_endpoint`, `dst_endpoint`, and `connection_info`, the connector is successfully forwarding normalized Suricata events.
+## Future Development
 
-To stop SecBridge, press `Ctrl + C`.
+Planned improvements include:
 
----
+- Zeek and syslog input support
+- Wazuh and Graylog output integrations
+- Additional OCSF event mappings
+- Expanded configuration validation
+- More automated and integration tests
+- Improved error handling and documentation
 
-**Note:** SecBridge is currently under development. Additional log sources, SIEM integrations, and configuration improvements are planned.
+## Project Status
+
+SecBridge is currently under active development.
+
+The existing implementation supports Suricata event normalization, configurable JSONL storage, and optional Splunk forwarding.
+
+Other input and output integrations are planned and are not yet implemented.

@@ -1,0 +1,40 @@
+# SecBridge Configuration
+# Example configuration - no credentials stored here
+
+inputs:
+  suricata:
+    enabled: true
+    path: /var/log/suricata/eve.json
+
+  # Planned integration
+  zeek:
+    enabled: false
+    path: /opt/zeek/logs/current/
+
+  # Planned integration
+  syslog:
+    enabled: false
+    path: /var/log/syslog
+
+storage:
+  enabled: true
+  path: data/normalized.jsonl
+
+outputs:
+  splunk:
+    enabled: false
+    url: https://localhost:8088
+    token_env: SPLUNK_HEC_TOKEN
+    verify_ssl: true
+
+  # Planned integration
+  wazuh:
+    enabled: false
+    path: data/wazuh_events.jsonl
+
+  # Planned integration
+  graylog:
+    enabled: false
+    host: localhost
+    port: 12201
+    protocol: udp
