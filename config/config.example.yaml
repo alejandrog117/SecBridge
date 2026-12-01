@@ -6,9 +6,8 @@ inputs:
     enabled: true
     path: /var/log/suricata/eve.json
 
-  # Planned integration
-  zeek:
-    enabled: false
+    zeek:
+    enabled: true
     path: /opt/zeek/logs/current/
 
   # Planned integration

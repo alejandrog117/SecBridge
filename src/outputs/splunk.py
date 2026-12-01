@@ -59,4 +59,4 @@ def send_to_splunk(ocsf_event, config):
                 f"Splunk rejected event: {result}"
             )
 
-        print("SecBridge: Event sent to Splunk")
+        print("SecBridge: Event forwarded to Splunk")

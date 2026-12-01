@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from test_secbridge import generate_events
+from test_zeek import generate_zeek_events
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -29,8 +30,15 @@ TOOLKIT_PATH = (
 
 @pytest.mark.parametrize(
     "name,event,mapper,expected_class",
-    generate_events(),
-    ids=["flow", "alert", "dns"]
+    generate_events() + generate_zeek_events(),
+    ids=[
+        "suricata-flow",
+        "suricata-alert",
+        "suricata-dns",
+        "zeek-conn",
+        "zeek-dns",
+        "zeek-http"
+    ]
 )
 def test_ocsf_compliance(
     name, event, mapper, expected_class, tmp_path
@@ -51,7 +59,7 @@ def test_ocsf_compliance(
 
     assert normalized_event["class_uid"] == expected_class
 
-    event_file = tmp_path / f"{name.lower()}.json"
+    event_file = tmp_path / "event.json"
 
     event_file.write_text(
         json.dumps(normalized_event, indent=4),

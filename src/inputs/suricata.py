@@ -1,29 +1,31 @@
-
 import json
 import time
 
+from inputs.log_reader import LogReader
 
-def read_suricata(log_path):
+
+def read_suricata(log_path, stop_event=None):
     """Read new Suricata events from the configured log file."""
 
-    print(f"SecBridge: Monitoring Suricata logs at {log_path}")
+    reader = LogReader(log_path)
 
-    with open(log_path, "r", encoding="utf-8") as log:
-        # Start at the end so we only receive NEW events
-        log.seek(0, 2)
+    try:
+        while stop_event is None or not stop_event.is_set():
+            line = reader.read_line()
 
-        while True:
-            line = log.readline()
-
-            if not line:
-                time.sleep(0.5)
+            if line is None:
+                time.sleep(0.1)
                 continue
 
             try:
                 event = json.loads(line)
 
-                if event.get("event_type") in ("flow", "alert", "dns"):
-                    yield event
+                if isinstance(event, dict):
+                    if event.get("event_type") in ("flow", "alert", "dns"):
+                        yield event
 
             except json.JSONDecodeError:
-                print("SecBridge: Skipped invalid JSON line")
+                print("SecBridge: Skipped invalid Suricata JSON")
+
+    finally:
+        reader.close()

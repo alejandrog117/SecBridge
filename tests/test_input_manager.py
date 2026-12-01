@@ -1,0 +1,168 @@
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "src"))
+
+from inputs.manager import InputManager, INPUT_READERS
+
+
+def mock_suricata_reader(path, stop_event):
+    yield {"event_type": "flow"}
+    yield {"event_type": "dns"}
+
+
+def mock_zeek_reader(path, stop_event):
+    yield {"event_type": "conn"}
+    yield {"event_type": "dns"}
+    yield {"event_type": "http"}
+
+
+def setup_mock_readers(monkeypatch):
+    monkeypatch.setitem(
+        INPUT_READERS, "suricata", mock_suricata_reader
+    )
+
+    monkeypatch.setitem(
+        INPUT_READERS, "zeek", mock_zeek_reader
+    )
+
+
+def generate_config(suricata=True, zeek=True):
+    return {
+        "suricata": {
+            "enabled": suricata,
+            "path": "/tmp/suricata.json"
+        },
+        "zeek": {
+            "enabled": zeek,
+            "path": "/tmp/zeek/"
+        }
+    }
+
+
+def test_multiple_inputs(monkeypatch):
+    setup_mock_readers(monkeypatch)
+
+    manager = InputManager(generate_config())
+
+    try:
+        assert manager.start() == 2
+
+        events = list(manager.read_events())
+
+        assert len(events) == 5
+
+        sources = {source for source, event in events}
+
+        assert sources == {"suricata", "zeek"}
+
+    finally:
+        manager.stop()
+
+
+def test_suricata_only(monkeypatch):
+    setup_mock_readers(monkeypatch)
+
+    manager = InputManager(
+        generate_config(suricata=True, zeek=False)
+    )
+
+    try:
+        assert manager.start() == 1
+
+        events = list(manager.read_events())
+
+        assert len(events) == 2
+        assert all(
+            source == "suricata"
+            for source, event in events
+        )
+
+    finally:
+        manager.stop()
+
+
+def test_zeek_only(monkeypatch):
+    setup_mock_readers(monkeypatch)
+
+    manager = InputManager(
+        generate_config(suricata=False, zeek=True)
+    )
+
+    try:
+        assert manager.start() == 1
+
+        events = list(manager.read_events())
+
+        assert len(events) == 3
+        assert all(
+            source == "zeek"
+            for source, event in events
+        )
+
+    finally:
+        manager.stop()
+
+
+def test_all_inputs_disabled():
+    manager = InputManager(
+        generate_config(suricata=False, zeek=False)
+    )
+
+    try:
+        assert manager.start() == 0
+        assert list(manager.read_events()) == []
+
+    finally:
+        manager.stop()
+
+
+def test_unsupported_input():
+    config = {
+        "unsupported": {
+            "enabled": True,
+            "path": "/tmp/unsupported.log"
+        }
+    }
+
+    manager = InputManager(config)
+
+    try:
+        assert manager.start() == 0
+
+    finally:
+        manager.stop()
+
+
+def test_graceful_shutdown(monkeypatch):
+    def waiting_reader(path, stop_event):
+        yield {"event_type": "flow"}
+
+        while not stop_event.wait(0.01):
+            pass
+
+    monkeypatch.setitem(
+        INPUT_READERS, "suricata", waiting_reader
+    )
+
+    manager = InputManager(
+        generate_config(suricata=True, zeek=False)
+    )
+
+    try:
+        assert manager.start() == 1
+
+        source, event = manager.queue.get(timeout=2)
+
+        assert source == "suricata"
+
+    finally:
+        manager.stop()
+
+    assert manager.stop_event.is_set()
+
+    assert all(
+        not worker.is_alive()
+        for worker in manager.workers
+    )

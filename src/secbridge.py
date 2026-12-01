@@ -1,10 +1,8 @@
 import json
 
 from config_loader import load_config, resolve_path
-from inputs.suricata import read_suricata
-from ocsf.mappers.suricata.flow import map_suricata_flow
-from ocsf.mappers.suricata.alert import map_suricata_alert
-from ocsf.mappers.suricata.dns import map_suricata_dns
+from inputs.manager import InputManager
+from ocsf.mappers.registry import normalize_event
 from ocsf.validator import validate_ocsf_event, check_ocsf_dependencies
 from outputs.splunk import send_to_splunk
 
@@ -17,18 +15,10 @@ def main():
     # Verify official OCSF dependencies
     try:
         check_ocsf_dependencies()
-        print("SecBridge: Official OCSF 1.7.0 validation enabled.")
 
     except FileNotFoundError as error:
         print(f"SecBridge: {error}")
         print("SecBridge: Run ./scripts/setup_ocsf.sh first.")
-        return
-
-    # Suricata input configuration
-    suricata_config = config["inputs"]["suricata"]
-
-    if not suricata_config["enabled"]:
-        print("SecBridge: Suricata input is disabled.")
         return
 
     # Local storage configuration
@@ -39,7 +29,8 @@ def main():
         try:
             output_file = resolve_path(storage_config["path"])
             output_file.parent.mkdir(parents=True, exist_ok=True)
-            print(f"SecBridge: Local storage enabled: {output_file}")
+
+            print("SecBridge: Local storage enabled.")
 
         except Exception as error:
             output_file = None
@@ -56,62 +47,71 @@ def main():
     else:
         print("SecBridge: Splunk forwarding disabled.")
 
-    # Warn if no destinations are enabled
-    if not storage_config["enabled"] and not splunk_config["enabled"]:
-        print("SecBridge: Warning - No destinations enabled.")
+    # Warn if no destinations are available
+    if output_file is None and not splunk_config["enabled"]:
+        print("SecBridge: Warning - No destinations available.")
 
-    # Start reading Suricata events
-    for event in read_suricata(suricata_config["path"]):
+    # Initialize the input manager
+    manager = InputManager(config["inputs"])
 
-        # Normalize Suricata events into OCSF
-        try:
+    try:
+        active_inputs = manager.start()
+
+        if active_inputs == 0:
+            print("SecBridge: No supported inputs enabled.")
+            return
+
+        # Process events from all enabled inputs
+        for source, event in manager.read_events():
+
             event_type = event.get("event_type")
 
-            if event_type == "flow":
-                ocsf_event = map_suricata_flow(event)
+            # Normalize events into OCSF
+            try:
+                ocsf_event = normalize_event(source, event)
 
-            elif event_type == "alert":
-                ocsf_event = map_suricata_alert(event)
-
-            elif event_type == "dns":
-                ocsf_event = map_suricata_dns(event)
-
-            else:
+            except Exception as error:
+                print(
+                    f"SecBridge: {source}/{event_type} "
+                    f"normalization error: {error}"
+                )
                 continue
 
-        except Exception as error:
-            print(f"SecBridge: Normalization error: {error}")
-            continue
+            # Validate against the official OCSF schema
+            if not validate_ocsf_event(ocsf_event):
+                print(
+                    f"SecBridge: {source}/{event_type} "
+                    "failed OCSF validation."
+                )
+                continue
 
-        # Validate against the official OCSF schema
-        if not validate_ocsf_event(ocsf_event):
-            print("SecBridge: Invalid OCSF event rejected.")
-            continue
+            # Save validated events locally
+            if output_file is not None:
+                try:
+                    with open(
+                        output_file, "a", encoding="utf-8"
+                    ) as file:
+                        file.write(json.dumps(ocsf_event) + "\n")
 
-        print("SecBridge: Official OCSF validation passed.")
+                    print("SecBridge: Event saved locally.")
 
-        # Save validated OCSF events locally
-        if storage_config["enabled"] and output_file is not None:
-            try:
-                with open(output_file, "a", encoding="utf-8") as file:
-                    file.write(json.dumps(ocsf_event) + "\n")
+                except Exception as error:
+                    print(f"SecBridge: Storage error: {error}")
 
-                print("SecBridge: Event saved locally.")
+            # Forward validated events to Splunk
+            if splunk_config["enabled"]:
+                try:
+                    send_to_splunk(ocsf_event, splunk_config)
 
-            except Exception as error:
-                print(f"SecBridge: Storage error: {error}")
+                except Exception as error:
+                    print(f"SecBridge: Splunk forwarding error: {error}")
 
-        # Forward validated OCSF events to Splunk
-        if splunk_config["enabled"]:
-            try:
-                send_to_splunk(ocsf_event, splunk_config)
+    except KeyboardInterrupt:
+        print("\nSecBridge: Shutting down...")
 
-            except Exception as error:
-                print(f"SecBridge: Splunk forwarding error: {error}")
+    finally:
+        manager.stop()
 
 
 if __name__ == "__main__":
-    try:
-        main()
-    except KeyboardInterrupt:
-        print("\nSecBridge: Shutting down gracefully...")
+    main()

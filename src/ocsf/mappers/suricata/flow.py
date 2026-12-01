@@ -21,8 +21,8 @@ def map_suricata_flow(event):
         "metadata": {
             "version": "1.7.0",
             "product": {
-                "name": "SecBridge",
-                "vendor_name": "SecBridge"
+                "name": "Suricata",
+                "vendor_name": "OISF"
             },
             "original_event_uid": str(event.get("flow_id", ""))
         },
