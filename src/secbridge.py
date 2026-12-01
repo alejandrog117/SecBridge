@@ -1,11 +1,11 @@
-
 import json
 
 from config_loader import load_config, resolve_path
 from inputs.suricata import read_suricata
-from ocsf.mapper import map_suricata_flow
-from ocsf.alert_mapper import map_suricata_alert
-from ocsf.dns_mapper import map_suricata_dns
+from ocsf.mappers.suricata.flow import map_suricata_flow
+from ocsf.mappers.suricata.alert import map_suricata_alert
+from ocsf.mappers.suricata.dns import map_suricata_dns
+from ocsf.validator import validate_ocsf_event, check_ocsf_dependencies
 from outputs.splunk import send_to_splunk
 
 
@@ -13,6 +13,16 @@ def main():
     print("SecBridge: Starting connector...")
 
     config = load_config()
+
+    # Verify official OCSF dependencies
+    try:
+        check_ocsf_dependencies()
+        print("SecBridge: Official OCSF 1.7.0 validation enabled.")
+
+    except FileNotFoundError as error:
+        print(f"SecBridge: {error}")
+        print("SecBridge: Run ./scripts/setup_ocsf.sh first.")
+        return
 
     # Suricata input configuration
     suricata_config = config["inputs"]["suricata"]
@@ -73,7 +83,14 @@ def main():
             print(f"SecBridge: Normalization error: {error}")
             continue
 
-        # Save normalized OCSF events locally
+        # Validate against the official OCSF schema
+        if not validate_ocsf_event(ocsf_event):
+            print("SecBridge: Invalid OCSF event rejected.")
+            continue
+
+        print("SecBridge: Official OCSF validation passed.")
+
+        # Save validated OCSF events locally
         if storage_config["enabled"] and output_file is not None:
             try:
                 with open(output_file, "a", encoding="utf-8") as file:
@@ -84,7 +101,7 @@ def main():
             except Exception as error:
                 print(f"SecBridge: Storage error: {error}")
 
-        # Forward normalized OCSF events to Splunk
+        # Forward validated OCSF events to Splunk
         if splunk_config["enabled"]:
             try:
                 send_to_splunk(ocsf_event, splunk_config)

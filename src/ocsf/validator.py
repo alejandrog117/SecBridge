@@ -1,82 +1,61 @@
+import json
+import subprocess
+from pathlib import Path
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+
+OCSF_DIR = PROJECT_ROOT / "ocsf"
+
+SCHEMA_PATH = OCSF_DIR / "ocsf-schema-1.7.0.json"
+
+TOOLKIT_PATH = (
+    OCSF_DIR
+    / "toolkit"
+    / "ocsf-toolkit_v0.9.0_linux_amd64"
+    / "ocsf-toolkit"
+)
+
+
+def check_ocsf_dependencies():
+    if not SCHEMA_PATH.is_file():
+        raise FileNotFoundError(
+            f"OCSF schema not found: {SCHEMA_PATH}"
+        )
+
+    if not TOOLKIT_PATH.is_file():
+        raise FileNotFoundError(
+            f"OCSF Toolkit not found: {TOOLKIT_PATH}"
+        )
+
 
 def validate_ocsf_event(event):
-    # Fields required by both supported event types
-    required_fields = {
-        "class_uid": int,
-        "category_uid": int,
-        "activity_id": int,
-        "type_uid": int,
-        "time": int,
-        "severity_id": int,
-        "metadata": dict
-    }
+    try:
+        check_ocsf_dependencies()
 
-    for field, expected_type in required_fields.items():
-        if type(event.get(field)) is not expected_type:
-            print(f"Validation failed: Missing or invalid {field}")
+        result = subprocess.run(
+            [
+                str(TOOLKIT_PATH),
+                "--schema", str(SCHEMA_PATH),
+                "--event", "-",
+                "--validate",
+                "--fail-on-validation-errors",
+                "--report-output", "-"
+            ],
+            input=json.dumps(event),
+            capture_output=True,
+            text=True,
+            timeout=60
+        )
+
+        if result.returncode != 0:
+            print("SecBridge: OCSF validation failed.")
+            print(result.stdout)
+            print(result.stderr)
             return False
 
-    class_uid = event["class_uid"]
+        return True
 
-    # Validate supported event classifications
-    if class_uid == 4001:
-        if event["category_uid"] != 4:
-            print("Validation failed: Invalid Network Activity category")
-            return False
-
-        additional_fields = {
-            "src_endpoint": dict,
-            "dst_endpoint": dict,
-            "connection_info": dict
-        }
-
-    elif class_uid == 2004:
-        if event["category_uid"] != 2:
-            print("Validation failed: Invalid Detection Finding category")
-            return False
-
-        additional_fields = {
-            "finding_info": dict
-        }
-
-    elif class_uid == 4003:
-        if event["category_uid"] != 4:
-            print("Validation failed: Invalid DNS Activity category")
-            return False
-
-        additional_fields = {
-            "src_endpoint": dict,
-            "dst_endpoint": dict,
-            "query": dict
-        }
-
-    else:
-        print("Validation failed: Unsupported OCSF class")
+    except Exception as error:
+        print(f"SecBridge: OCSF validation error: {error}")
         return False
-
-    for field, expected_type in additional_fields.items():
-        if type(event.get(field)) is not expected_type:
-            print(f"Validation failed: Missing or invalid {field}")
-            return False
-
-    # Verify type_uid
-    expected_type_uid = class_uid * 100 + event["activity_id"]
-
-    if event["type_uid"] != expected_type_uid:
-        print("Validation failed: Incorrect type_uid")
-        return False
-
-    # Verify metadata
-    metadata = event["metadata"]
-
-    if not isinstance(metadata.get("version"), str):
-        print("Validation failed: Missing metadata version")
-        return False
-
-    if not isinstance(metadata.get("product"), dict):
-        print("Validation failed: Missing metadata product")
-        return False
-
-    print("SecBridge: Basic validation passed!")
-    return True
-

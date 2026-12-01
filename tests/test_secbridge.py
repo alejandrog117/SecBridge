@@ -6,9 +6,9 @@ from datetime import datetime, timezone
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from ocsf.mapper import map_suricata_flow
-from ocsf.alert_mapper import map_suricata_alert
-from ocsf.dns_mapper import map_suricata_dns
+from ocsf.mappers.suricata.flow import map_suricata_flow
+from ocsf.mappers.suricata.alert import map_suricata_alert
+from ocsf.mappers.suricata.dns import map_suricata_dns
 from ocsf.validator import validate_ocsf_event
 
 
