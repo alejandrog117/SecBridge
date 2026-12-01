@@ -33,6 +33,7 @@ def map_suricata_flow(event):
             "ip": event.get("dest_ip")
         },
         "connection_info": {
+            "direction_id": 0,
             "protocol_name": event.get("proto", "").lower()
         }
     }

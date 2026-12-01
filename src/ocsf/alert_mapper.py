@@ -43,18 +43,6 @@ def map_suricata_alert(event):
             "title": alert.get("signature", "Suricata Alert"),
             "desc": alert.get("category", "")
         },
-        "src_endpoint": {
-            "ip": event.get("src_ip")
-        },
-        "dst_endpoint": {
-            "ip": event.get("dest_ip")
-        }
     }
-
-    if "src_port" in event:
-        ocsf_event["src_endpoint"]["port"] = event["src_port"]
-
-    if "dest_port" in event:
-        ocsf_event["dst_endpoint"]["port"] = event["dest_port"]
 
     return ocsf_event
