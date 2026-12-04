@@ -6,14 +6,17 @@ inputs:
     enabled: true
     path: /var/log/suricata/eve.json
 
-    zeek:
+  zeek:
     enabled: true
     path: /opt/zeek/logs/current/
 
-  # Planned integration
   syslog:
     enabled: false
-    path: /var/log/syslog
+    paths:
+      - /var/log/syslog
+      - /var/log/auth.log
+      # Optional: requires remote Rsyslog receiver setup
+      # - /var/log/secbridge/remote.log
 
 storage:
   enabled: true

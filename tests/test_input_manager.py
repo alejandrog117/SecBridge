@@ -17,6 +17,17 @@ def mock_zeek_reader(path, stop_event):
     yield {"event_type": "dns"}
     yield {"event_type": "http"}
 
+def mock_syslog_reader(path, stop_event):
+    yield {
+        "event_type": "authentication",
+        "path": path
+    }
+
+    yield {
+        "event_type": "system",
+        "path": path
+    }
+
 
 def setup_mock_readers(monkeypatch):
     monkeypatch.setitem(
@@ -25,6 +36,10 @@ def setup_mock_readers(monkeypatch):
 
     monkeypatch.setitem(
         INPUT_READERS, "zeek", mock_zeek_reader
+    )
+
+    monkeypatch.setitem(
+        INPUT_READERS, "syslog", mock_syslog_reader
     )
 
 
@@ -166,3 +181,199 @@ def test_graceful_shutdown(monkeypatch):
         not worker.is_alive()
         for worker in manager.workers
     )
+
+def test_syslog_single_path(monkeypatch):
+    setup_mock_readers(monkeypatch)
+
+    config = {
+        "syslog": {
+            "enabled": True,
+            "path": "/tmp/syslog"
+        }
+    }
+
+    manager = InputManager(config)
+
+    try:
+        assert manager.start() == 1
+
+        events = list(manager.read_events())
+
+        assert len(events) == 2
+
+        assert all(
+            source == "syslog"
+            for source, event in events
+        )
+
+        assert all(
+            event["path"] == "/tmp/syslog"
+            for source, event in events
+        )
+
+    finally:
+        manager.stop()
+
+
+def test_syslog_multiple_paths(monkeypatch):
+    setup_mock_readers(monkeypatch)
+
+    paths = [
+        "/tmp/syslog",
+        "/tmp/auth.log",
+        "/tmp/remote.log"
+    ]
+
+    config = {
+        "syslog": {
+            "enabled": True,
+            "paths": paths
+        }
+    }
+
+    manager = InputManager(config)
+
+    try:
+        assert manager.start() == 3
+
+        events = list(manager.read_events())
+
+        assert len(events) == 6
+
+        assert all(
+            source == "syslog"
+            for source, event in events
+        )
+
+        received_paths = {
+            event["path"]
+            for source, event in events
+        }
+
+        assert received_paths == set(paths)
+
+        for path in paths:
+            assert sum(
+                event["path"] == path
+                for source, event in events
+            ) == 2
+
+    finally:
+        manager.stop()
+
+
+def test_all_supported_inputs(monkeypatch):
+    setup_mock_readers(monkeypatch)
+
+    config = generate_config()
+
+    config["syslog"] = {
+        "enabled": True,
+        "paths": [
+            "/tmp/syslog",
+            "/tmp/auth.log",
+            "/tmp/remote.log"
+        ]
+    }
+
+    manager = InputManager(config)
+
+    try:
+        assert manager.start() == 5
+
+        events = list(manager.read_events())
+
+        assert len(events) == 11
+
+        sources = {
+            source for source, event in events
+        }
+
+        assert sources == {
+            "suricata",
+            "zeek",
+            "syslog"
+        }
+
+        assert sum(
+            source == "suricata"
+            for source, event in events
+        ) == 2
+
+        assert sum(
+            source == "zeek"
+            for source, event in events
+        ) == 3
+
+        assert sum(
+            source == "syslog"
+            for source, event in events
+        ) == 6
+
+    finally:
+        manager.stop()
+
+
+def test_syslog_disabled(monkeypatch):
+    setup_mock_readers(monkeypatch)
+
+    config = {
+        "syslog": {
+            "enabled": False,
+            "path": "/tmp/syslog"
+        }
+    }
+
+    manager = InputManager(config)
+
+    try:
+        assert manager.start() == 0
+        assert list(manager.read_events()) == []
+
+    finally:
+        manager.stop()
+
+
+def test_syslog_invalid_paths():
+    invalid_paths = [
+        [],
+        "",
+        "/tmp/syslog",
+        [None],
+        [""],
+        ["   "],
+        [123],
+        ["/tmp/syslog", None]
+    ]
+
+    for paths in invalid_paths:
+        config = {
+            "syslog": {
+                "enabled": True,
+                "paths": paths
+            }
+        }
+
+        manager = InputManager(config)
+
+        try:
+            assert manager.start() == 0
+
+        finally:
+            manager.stop()
+
+
+def test_syslog_missing_path():
+    config = {
+        "syslog": {
+            "enabled": True
+        }
+    }
+
+    manager = InputManager(config)
+
+    try:
+        assert manager.start() == 0
+
+    finally:
+        manager.stop()

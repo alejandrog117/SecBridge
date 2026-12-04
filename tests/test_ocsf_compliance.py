@@ -7,7 +7,7 @@ import pytest
 
 from test_secbridge import generate_events
 from test_zeek import generate_zeek_events
-
+from test_syslog import generate_syslog_events
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,18 +28,33 @@ TOOLKIT_PATH = (
 )
 
 
+
 @pytest.mark.parametrize(
     "name,event,mapper,expected_class",
-    generate_events() + generate_zeek_events(),
+    generate_events()
+    + generate_zeek_events()
+    + generate_syslog_events(),
     ids=[
         "suricata-flow",
         "suricata-alert",
         "suricata-dns",
         "zeek-conn",
         "zeek-dns",
-        "zeek-http"
+        "zeek-http",
+        "syslog-ssh-password-success",
+        "syslog-ssh-publickey-success",
+        "syslog-ssh-password-failure",
+        "syslog-ssh-invalid-user",
+        "syslog-pam-session-opened",
+        "syslog-pam-session-closed",
+        "syslog-pam-authentication-failure",
+        "syslog-sudo-command",
+        "syslog-system-event",
+        "syslog-remote-event"
     ]
 )
+
+
 def test_ocsf_compliance(
     name, event, mapper, expected_class, tmp_path
 ):

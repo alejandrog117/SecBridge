@@ -3,12 +3,14 @@ from threading import Thread, Event
 
 from inputs.suricata import read_suricata
 from inputs.zeek import read_zeek
+from inputs.syslog import read_syslog
 
 
 # Registry of supported input readers
 INPUT_READERS = {
     "suricata": read_suricata,
-    "zeek": read_zeek
+    "zeek": read_zeek,
+    "syslog": read_syslog
 }
 
 
@@ -60,20 +62,33 @@ class InputManager:
             reader = INPUT_READERS.get(source)
 
             if reader is None:
-                print(
-                    f"SecBridge: Unsupported input: {source}"
-                )
+                print(f"SecBridge: Unsupported input: {source}")
                 continue
 
-            worker = Thread(
-                target=self._worker,
-                args=(source, reader, settings["path"]),
-                name=f"secbridge-{source}",
-                daemon=True
-            )
+            # Support both single and multiple paths
+            paths = settings.get("paths")
 
-            self.workers.append(worker)
-            worker.start()
+            if paths is None:
+                paths = [settings.get("path")]
+
+            if not isinstance(paths, list) or not paths or not all(
+                isinstance(path, str) and path.strip()
+                for path in paths
+            ):
+                print(f"SecBridge: Invalid paths for {source}")
+                continue
+
+            for index, path in enumerate(paths):
+
+                worker = Thread(
+                    target=self._worker,
+                    args=(source, reader, path),
+                    name=f"secbridge-{source}-{index}",
+                    daemon=True
+                )
+
+                self.workers.append(worker)
+                worker.start()
 
             print(f"SecBridge: Monitoring {source.capitalize()}")
 

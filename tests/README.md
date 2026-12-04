@@ -1,75 +1,88 @@
+
+# SecBridge Testing
+
 ## Overview
 
-This folder contains testing scripts for SecBridge, a modular security log connector that converts security events into Open Cybersecurity Schema Framework (OCSF) format.
+This directory contains automated tests for SecBridge's
+log collection, OCSF normalization, configuration,
+and input management functionality.
 
-The Quick Demo automatically generates simulated Suricata events and tests SecBridge's conversion and basic validation functionality.
-
-**No Suricata or Splunk installation is required.**
+The tests use simulated events and do not require
+Suricata, Zeek, Rsyslog, or Splunk to be running.
 
 ## Requirements
 
+- Linux
 - Python 3
 - SecBridge repository
-- No additional Python packages required
+- Python dependencies
+- OCSF Schema 1.7.0
+- Official OCSF Toolkit
 
-## How to Run
+## Setup
 
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/alejandrog117/SecBridge.git
-```
-
-### 2. Navigate to the Project
+From the SecBridge project directory, run:
 
 ```bash
-cd SecBridge
+./scripts/setup_ocsf.sh
+source .venv/bin/activate
 ```
 
-### 3. Run the Test Script
+The setup script installs Python dependencies,
+prepares the OCSF schema and toolkit, and runs
+the official OCSF compliance tests.
+
+## Run All Tests
 
 ```bash
-python3 tests/test_secbridge.py
+python -m pytest -v
 ```
 
-## What the Script Tests
+## Run Individual Tests
 
-The script generates three simulated Suricata event types:
+| Test File | Purpose |
+|-----------|---------|
+| test_secbridge.py | Suricata event normalization |
+| test_zeek.py | Zeek event normalization |
+| test_syslog.py | Syslog parsing and normalization |
+| test_log_reader.py | Shared log reader functionality |
+| test_input_manager.py | Concurrent input processing |
+| test_mapper_registry.py | Event mapper selection |
+| test_ocsf_compliance.py | Official OCSF schema validation |
 
-| Event Type | Description | OCSF Class UID |
-|------------|-------------|----------------|
-| Flow | Network communication activity | 4001 |
-| Alert | Security detection event | 2004 |
-| DNS | DNS query activity | 4003 |
+Example:
 
-For each event, the script:
-
-1. Generates a simulated Suricata event.
-2. Converts the event into OCSF format.
-3. Validates the converted event.
-4. Displays whether the test passed or failed.
-
-## Expected Output
-
-```text
-SecBridge: Generating simulated Suricata events...
-
-SecBridge: Basic validation passed!
-PASS: Flow
-
-SecBridge: Basic validation passed!
-PASS: Alert
-
-SecBridge: Basic validation passed!
-PASS: DNS
-
-SecBridge Test Results: 3/3 passed
+```bash
+python -m pytest tests/test_syslog.py -v
 ```
 
-## Understanding the Results
+## Supported Events
 
-- **PASS:** The event was converted and passed basic validation.
-- **FAIL:** The event failed conversion or validation.
-- **3/3 passed:** All three tests completed successfully.
+| Source | Event | OCSF Class UID |
+|--------|-------|----------------|
+| Suricata | Flow | 4001 |
+| Suricata | Alert | 2004 |
+| Suricata | DNS | 4003 |
+| Zeek | Connection | 4001 |
+| Zeek | HTTP | 4002 |
+| Zeek | DNS | 4003 |
+| Syslog | Authentication | 3002 |
+| Syslog | Sudo | 0 |
+| Syslog | System | 0 |
 
-The current validator checks selected required fields, data types, and OCSF classifications. Passing does not guarantee full OCSF 1.7.0 schema compliance.
+## Understanding Results
+
+- PASSED: The test completed successfully.
+- FAILED: The test did not meet its expected result.
+- ERROR: A problem prevented the test from running.
+
+## Validation
+
+SecBridge uses the official OCSF Toolkit and OCSF
+Schema 1.7.0 to validate normalized sample events.
+
+Passing these tests confirms compliance for the tested
+events, not every possible input.
+
+Live network forwarding, mutual TLS authentication,
+and SIEM delivery are tested separately.
