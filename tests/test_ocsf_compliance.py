@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from test_secbridge import generate_events
+from test_suricata import generate_events
 from test_zeek import generate_zeek_events
 from test_syslog import generate_syslog_events
 

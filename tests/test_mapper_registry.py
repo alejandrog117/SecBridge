@@ -7,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from ocsf.mappers.registry import normalize_event
-from test_secbridge import generate_events
+from test_suricata import generate_events
 from test_zeek import generate_zeek_events
 from test_syslog import generate_syslog_events
 
