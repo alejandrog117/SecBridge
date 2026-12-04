@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 from unittest.mock import Mock
@@ -6,7 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
 from outputs.manager import OutputManager, OUTPUT_HANDLERS
-
+from outputs.wazuh import send_to_wazuh
 
 def test_enabled_output(monkeypatch):
     handler = Mock()
@@ -77,11 +78,11 @@ def test_multiple_outputs(monkeypatch):
     second = Mock()
 
     monkeypatch.setitem(OUTPUT_HANDLERS, "splunk", first)
-    monkeypatch.setitem(OUTPUT_HANDLERS, "test_output", second)
+    monkeypatch.setitem(OUTPUT_HANDLERS, "wazuh", second)
 
     config = {
         "splunk": {"enabled": True},
-        "test_output": {"enabled": True}
+        "wazuh": {"enabled": True}
     }
 
     event = {"class_uid": 4001}
@@ -97,7 +98,7 @@ def test_multiple_outputs(monkeypatch):
     )
 
     second.assert_called_once_with(
-        event, config["test_output"]
+        event, config["wazuh"]
     )
 
 
@@ -106,11 +107,11 @@ def test_output_failure_isolation(monkeypatch):
     second = Mock()
 
     monkeypatch.setitem(OUTPUT_HANDLERS, "splunk", first)
-    monkeypatch.setitem(OUTPUT_HANDLERS, "test_output", second)
+    monkeypatch.setitem(OUTPUT_HANDLERS, "wazuh", second)
 
     config = {
         "splunk": {"enabled": True},
-        "test_output": {"enabled": True}
+        "wazuh": {"enabled": True}
     }
 
     event = {"class_uid": 4001}
@@ -124,5 +125,91 @@ def test_output_failure_isolation(monkeypatch):
     )
 
     second.assert_called_once_with(
-        event, config["test_output"]
+        event, config["wazuh"]
     )
+
+def test_wazuh_only(tmp_path):
+    path = tmp_path / "wazuh_events.jsonl"
+
+    config = {
+        "splunk": {"enabled": False},
+        "wazuh": {
+            "enabled": True,
+            "path": str(path)
+        }
+    }
+
+    event = {"class_uid": 4001}
+
+    manager = OutputManager(config)
+
+    assert OUTPUT_HANDLERS["wazuh"] is send_to_wazuh
+    assert manager.start() == 1
+    assert "wazuh" in manager.outputs
+    assert "splunk" not in manager.outputs
+
+    manager.send(event)
+
+    assert json.loads(path.read_text()) == event
+
+def test_splunk_and_wazuh(monkeypatch, tmp_path):
+    splunk_handler = Mock()
+
+    monkeypatch.setitem(
+        OUTPUT_HANDLERS, "splunk", splunk_handler
+    )
+
+    path = tmp_path / "wazuh_events.jsonl"
+
+    config = {
+        "splunk": {"enabled": True},
+        "wazuh": {
+            "enabled": True,
+            "path": str(path)
+        }
+    }
+
+    event = {"class_uid": 4001}
+
+    manager = OutputManager(config)
+
+    assert manager.start() == 2
+
+    manager.send(event)
+
+    splunk_handler.assert_called_once_with(
+        event, config["splunk"]
+    )
+
+    assert json.loads(path.read_text()) == event
+
+def test_wazuh_disabled(monkeypatch, tmp_path):
+    splunk_handler = Mock()
+
+    monkeypatch.setitem(
+        OUTPUT_HANDLERS, "splunk", splunk_handler
+    )
+
+    path = tmp_path / "wazuh_events.jsonl"
+
+    config = {
+        "splunk": {"enabled": True},
+        "wazuh": {
+            "enabled": False,
+            "path": str(path)
+        }
+    }
+
+    event = {"class_uid": 4001}
+
+    manager = OutputManager(config)
+
+    assert manager.start() == 1
+
+    manager.send(event)
+
+    splunk_handler.assert_called_once_with(
+        event, config["splunk"]
+    )
+
+    assert not path.exists()

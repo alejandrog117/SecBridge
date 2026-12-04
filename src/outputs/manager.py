@@ -1,9 +1,12 @@
 from outputs.splunk import send_to_splunk
+from outputs.wazuh import send_to_wazuh
 
 
 # Registry of supported output handlers
 OUTPUT_HANDLERS = {
     "splunk": send_to_splunk,
+    "wazuh": send_to_wazuh,
+
 }
 
 

@@ -29,7 +29,7 @@ outputs:
     token_env: SPLUNK_HEC_TOKEN
     verify_ssl: true
 
-  # Planned integration
+  # Requires a configured Wazuh agent
   wazuh:
     enabled: false
     path: data/wazuh_events.jsonl
