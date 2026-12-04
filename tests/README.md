@@ -86,3 +86,13 @@ events, not every possible input.
 
 Live network forwarding, mutual TLS authentication,
 and SIEM delivery are tested separately.
+
+
+## Testing Utilities
+
+The `utilities/` directory contains optional tools for
+testing SecBridge using real security logs.
+
+| Utility | Description |
+|---------|-------------|
+| `validate_live_events.py` | Validates real Suricata events against the official OCSF schema. |

@@ -1,4 +1,3 @@
-
 # SecBridge Scripts
 
 This directory contains utility scripts for setting up,
