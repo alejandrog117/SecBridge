@@ -1,10 +1,11 @@
 import json
+import os
 
 from config_loader import load_config, resolve_path
 from inputs.manager import InputManager
 from ocsf.mappers.registry import normalize_event
 from ocsf.validator import validate_ocsf_event, check_ocsf_dependencies
-from outputs.splunk import send_to_splunk
+from outputs.manager import OutputManager
 
 
 def main():
@@ -30,6 +31,17 @@ def main():
             output_file = resolve_path(storage_config["path"])
             output_file.parent.mkdir(parents=True, exist_ok=True)
 
+            # Create the storage file with restricted permissions
+            fd = os.open(
+                output_file,
+                os.O_CREAT | os.O_APPEND | os.O_WRONLY,
+                0o600
+            )
+            os.close(fd)
+
+            # Restrict permissions on existing storage files
+            output_file.chmod(0o600)
+
             print("SecBridge: Local storage enabled.")
 
         except Exception as error:
@@ -39,16 +51,12 @@ def main():
     else:
         print("SecBridge: Local storage disabled.")
 
-    # Splunk output configuration
-    splunk_config = config["outputs"]["splunk"]
-
-    if splunk_config["enabled"]:
-        print("SecBridge: Splunk forwarding enabled.")
-    else:
-        print("SecBridge: Splunk forwarding disabled.")
+    # Initialize the output manager
+    output_manager = OutputManager(config["outputs"])
+    active_outputs = output_manager.start()
 
     # Warn if no destinations are available
-    if output_file is None and not splunk_config["enabled"]:
+    if output_file is None and active_outputs == 0:
         print("SecBridge: Warning - No destinations available.")
 
     # Initialize the input manager
@@ -98,13 +106,8 @@ def main():
                 except Exception as error:
                     print(f"SecBridge: Storage error: {error}")
 
-            # Forward validated events to Splunk
-            if splunk_config["enabled"]:
-                try:
-                    send_to_splunk(ocsf_event, splunk_config)
-
-                except Exception as error:
-                    print(f"SecBridge: Splunk forwarding error: {error}")
+            # Forward validated events to all enabled outputs
+            output_manager.send(ocsf_event)
 
     except KeyboardInterrupt:
         print("\nSecBridge: Shutting down...")

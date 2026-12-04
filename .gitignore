@@ -16,3 +16,11 @@ __pycache__/
 
 # Downloaded OCSF dependencies
 /ocsf/
+
+# Certificates and private keys
+*.key
+*.pem
+*.crt
+*.csr
+*.p12
+*.pfx

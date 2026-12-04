@@ -37,6 +37,8 @@ python -m pytest -v
 | `test_suricata.py` | Suricata event normalization. |
 | `test_syslog.py` | Syslog parsing and normalization. |
 | `test_zeek.py` | Zeek parsing and normalization. |
+| `test_output_manager.py` | Output management, multiple destinations, and failure handling. |
+
 
 ## Run Individual Tests
 
