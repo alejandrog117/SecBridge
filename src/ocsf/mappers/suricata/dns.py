@@ -1,8 +1,9 @@
-
 from datetime import datetime
 
 
 def map_suricata_dns(event):
+    """Convert Suricata DNS events into OCSF DNS Activity."""
+
     # Convert Suricata timestamp to milliseconds
     timestamp = datetime.strptime(
         event["timestamp"], "%Y-%m-%dT%H:%M:%S.%f%z"
@@ -10,14 +11,20 @@ def map_suricata_dns(event):
     time_ms = int(timestamp.timestamp() * 1000)
 
     dns = event.get("dns", {})
-    queries = dns.get("queries", [])
+    queries = dns.get("queries") or []
+
+    # Support nested and legacy DNS formats
     query = queries[0] if queries else {}
+
+    hostname = query.get("rrname") or dns.get("rrname")
+    query_type = query.get("rrtype") or dns.get("rrtype")
 
     # Determine DNS activity
     dns_type = dns.get("type", "")
-    if dns_type == "request":
+
+    if dns_type in ("request", "query"):
         activity_id = 1
-    elif dns_type == "response":
+    elif dns_type in ("response", "answer"):
         activity_id = 2
     else:
         activity_id = 0
@@ -43,13 +50,19 @@ def map_suricata_dns(event):
         },
         "dst_endpoint": {
             "ip": event.get("dest_ip")
-        },
-        "query": {
-            "hostname": query.get("rrname"),
-            "type": query.get("rrtype")
         }
     }
 
+    # Include DNS query information when available
+    if hostname:
+        ocsf_event["query"] = {
+            "hostname": hostname
+        }
+
+        if query_type:
+            ocsf_event["query"]["type"] = query_type
+
+    # Include endpoint ports when available
     if "src_port" in event:
         ocsf_event["src_endpoint"]["port"] = event["src_port"]
 

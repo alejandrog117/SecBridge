@@ -35,15 +35,16 @@ def map_zeek_dns(event):
         "dst_endpoint": {
             "ip": event["id.resp_h"]
         },
-        "query": {}
     }
 
     # Include DNS query information when available
     if event.get("query"):
-        ocsf_event["query"]["hostname"] = event["query"]
+        ocsf_event["query"] = {
+            "hostname": event["query"]
+        }
 
-    if event.get("qtype_name"):
-        ocsf_event["query"]["type"] = event["qtype_name"]
+        if event.get("qtype_name"):
+            ocsf_event["query"]["type"] = event["qtype_name"]
 
     # Include endpoint ports when available
     if "id.orig_p" in event:

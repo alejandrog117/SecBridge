@@ -142,6 +142,63 @@ def test_suricata_dns():
     assert converted["class_uid"] == expected_class
     assert validate_ocsf_event(converted)
 
+def test_suricata_dns_legacy_query():
+    event = generate_events()[2][1]
+
+    event["dns"] = {
+        "version": 2,
+        "type": "query",
+        "id": 1234,
+        "rrname": "example.com",
+        "rrtype": "A"
+    }
+
+    converted = map_suricata_dns(event)
+
+    assert converted["class_uid"] == 4003
+    assert converted["activity_id"] == 1
+    assert converted["query"]["hostname"] == "example.com"
+    assert converted["query"]["type"] == "A"
+    assert validate_ocsf_event(converted)
+
+
+def test_suricata_dns_legacy_answer():
+    event = generate_events()[2][1]
+
+    event["dns"] = {
+        "version": 2,
+        "type": "answer",
+        "id": 1234,
+        "rrname": "example.com",
+        "rrtype": "A",
+        "rcode": "NOERROR"
+    }
+
+    converted = map_suricata_dns(event)
+
+    assert converted["class_uid"] == 4003
+    assert converted["activity_id"] == 2
+    assert converted["query"]["hostname"] == "example.com"
+    assert converted["query"]["type"] == "A"
+    assert validate_ocsf_event(converted)
+
+
+def test_suricata_dns_missing_hostname():
+    event = generate_events()[2][1]
+
+    event["dns"] = {
+        "version": 2,
+        "type": "answer",
+        "id": 1234,
+        "rrtype": "A"
+    }
+
+    converted = map_suricata_dns(event)
+
+    assert converted["class_uid"] == 4003
+    assert "query" not in converted
+    assert validate_ocsf_event(converted)
+
 
 
 if __name__ == "__main__":

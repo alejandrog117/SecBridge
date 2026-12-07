@@ -120,3 +120,27 @@ def test_zeek_http_missing_method():
     assert converted["activity_id"] == 0
     assert converted["http_response"]["code"] == 200
     assert validate_ocsf_event(converted)
+
+def test_zeek_dns_missing_hostname():
+    event = generate_zeek_events()[1][1].copy()
+
+    event.pop("query")
+    event.pop("qtype_name")
+
+    converted = map_zeek_dns(event)
+
+    assert converted["class_uid"] == 4003
+    assert "query" not in converted
+    assert validate_ocsf_event(converted)
+
+
+def test_zeek_dns_type_without_hostname():
+    event = generate_zeek_events()[1][1].copy()
+
+    event.pop("query")
+
+    converted = map_zeek_dns(event)
+
+    assert converted["class_uid"] == 4003
+    assert "query" not in converted
+    assert validate_ocsf_event(converted)
