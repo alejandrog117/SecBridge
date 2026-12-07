@@ -34,9 +34,10 @@ outputs:
     enabled: false
     path: data/wazuh_events.jsonl
 
-  # Planned integration
   graylog:
     enabled: false
     host: localhost
     port: 12201
     protocol: udp
+    compression: true
+    chunking: true

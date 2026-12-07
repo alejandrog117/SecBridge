@@ -1,11 +1,13 @@
 from outputs.splunk import send_to_splunk
 from outputs.wazuh import send_to_wazuh
+from outputs.graylog import send_to_graylog
 
 
 # Registry of supported output handlers
 OUTPUT_HANDLERS = {
     "splunk": send_to_splunk,
     "wazuh": send_to_wazuh,
+    "graylog": send_to_graylog
 
 }
 

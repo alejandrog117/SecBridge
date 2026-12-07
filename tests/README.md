@@ -43,7 +43,7 @@ python -m pytest -v
 | `test_output_manager.py` | Output management, multiple destinations, and failure isolation. |
 | `test_splunk.py` | Splunk HEC requests, authentication, payloads, and error handling (planned). |
 | `test_wazuh.py` | Wazuh JSONL output, event preservation, permissions, and error handling. |
-
+| `test_graylog.py` | Tests GELF formatting, severity mapping, timestamp conversion, GZIP compression, UDP chunking, event preservation, forwarding, and error handling. |
 ## Run Individual Tests
 
 Example:
