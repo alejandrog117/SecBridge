@@ -97,3 +97,56 @@ def test_log_truncation(tmp_path):
     finally:
         reader.close()
 
+def test_missing_log_file(tmp_path):
+    path = tmp_path / "missing.log"
+    reader = LogReader(path)
+
+    try:
+        assert reader.read_line() is None
+
+        path.write_text("existing event\n")
+
+        assert reader.read_line() is None
+
+        with path.open("a") as file:
+            file.write("new event\n")
+
+        assert reader.read_line() == "new event\n"
+
+    finally:
+        reader.close()
+
+
+def test_log_removed_while_open(tmp_path):
+    path = tmp_path / "test.log"
+    path.write_text("")
+
+    reader = LogReader(path)
+
+    try:
+        assert reader.read_line() is None
+
+        path.unlink()
+
+        assert reader.read_line() is None
+
+    finally:
+        reader.close()
+
+
+def test_invalid_utf8(tmp_path):
+    path = tmp_path / "test.log"
+    path.write_bytes(b"")
+
+    reader = LogReader(path)
+
+    try:
+        assert reader.read_line() is None
+
+        with path.open("ab") as file:
+            file.write(b"invalid \xff event\n")
+
+        assert reader.read_line() == "invalid \ufffd event\n"
+
+    finally:
+        reader.close()

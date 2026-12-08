@@ -1,0 +1,39 @@
+name: SecBridge Tests
+
+on:
+  push:
+    branches:
+      - main
+      - development
+
+  pull_request:
+    branches:
+      - main
+      - development
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - name: Set up OCSF dependencies
+        run: bash scripts/setup_ocsf.sh
+
+      - name: Run tests and verify coverage
+        run: |
+          source .venv/bin/activate
+          python -m pytest -v \
+            --cov=src \
+            --cov-report=term-missing \
+            --cov-fail-under=100

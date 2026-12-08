@@ -377,3 +377,39 @@ def test_syslog_missing_path():
 
     finally:
         manager.stop()
+
+def test_worker_full_queue():
+    from queue import Full
+    from unittest.mock import Mock
+
+    manager = InputManager({})
+    event = {"event_type": "flow"}
+
+    def reader(path, stop_event):
+        yield event
+
+    def put_event(*args, **kwargs):
+        manager.stop_event.set()
+        raise Full
+
+    manager.queue.put = Mock(side_effect=put_event)
+
+    manager._worker("suricata", reader, "test.log")
+
+    assert manager.stop_event.is_set()
+    manager.queue.put.assert_called_once()
+
+
+def test_worker_input_error(capsys):
+    manager = InputManager({})
+
+    def reader(path, stop_event):
+        yield {"event_type": "flow"}
+        raise RuntimeError("Test input failure")
+
+    manager._worker("suricata", reader, "test.log")
+
+    assert "suricata input error" in capsys.readouterr().out
+    assert manager.queue.get_nowait() == (
+        "suricata", {"event_type": "flow"}
+    )

@@ -24,3 +24,9 @@ __pycache__/
 *.csr
 *.p12
 *.pfx
+
+# Test coverage
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
