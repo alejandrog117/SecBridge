@@ -6,8 +6,8 @@ layout: default
 
 # Getting Started
 
-This guide explains how to install, configure, and run
-SecBridge.
+This guide explains how to install, configure, test,
+and run SecBridge.
 
 ## System Requirements
 
@@ -42,6 +42,9 @@ git clone https://github.com/alejandrog117/SecBridge.git
 cd SecBridge
 ```
 
+All remaining SecBridge commands should be executed
+from the project directory unless otherwise specified.
+
 ## 3. Set Up OCSF and Python Dependencies
 
 Run the OCSF setup script.
@@ -60,21 +63,181 @@ This script performs the following tasks:
 - Downloads the OCSF validation toolkit.
 - Runs OCSF compliance tests.
 
+Follow any interactive prompts displayed during
+the installation process.
+
 For additional information, see the [Scripts](scripts.html) page.
 
-## 4. Activate the Virtual Environment
+## 4. Set Up and Activate the Virtual Environment
+
+A Python virtual environment isolates SecBridge's
+Python dependencies from system packages and
+other Python applications.
+
+### Automatic Setup (Recommended)
+
+The setup script in Step 3 automatically creates
+the virtual environment in the `.venv` directory
+and installs the required Python dependencies.
+
+Manual creation is not necessary if the setup
+script completes successfully.
+
+### Manual Setup (Optional)
+
+If manual creation is necessary, first verify
+that Python 3.14 is installed.
+
+```bash
+python3.14 --version
+```
+
+If Python 3.14 is installed with virtual environment
+support, create the environment from the SecBridge
+project directory.
+
+```bash
+python3.14 -m venv .venv
+```
+
+If Python was installed using uv, an alternative
+method is:
+
+```bash
+uv venv --python 3.14 .venv
+```
+
+Only one of these methods is required.
+
+Do not recreate an existing working virtual
+environment.
+
+If Python or its virtual environment support
+is missing, use the automated setup script
+in Step 3.
+
+After manually creating the virtual environment,
+run the setup script again to install dependencies
+and prepare OCSF.
+
+```bash
+bash scripts/setup_ocsf.sh
+```
+
+### Activate the Virtual Environment
 
 ```bash
 source .venv/bin/activate
 ```
 
-Verify the Python version.
+After activation, the terminal should normally
+display `(.venv)` before the command prompt.
+
+### Verify the Virtual Environment
+
+Check the Python version.
 
 ```bash
 python --version
 ```
 
-## 5. Create the Configuration File
+Verify the location of the Python executable.
+
+```bash
+which python
+```
+
+Python must be version 3.14 or newer, and the
+executable should be located inside the project's
+`.venv/bin/` directory.
+
+The virtual environment must be activated again
+when opening a new terminal to run SecBridge
+or its Python tests.
+
+### Deactivate the Virtual Environment
+
+When finished using SecBridge, the virtual
+environment can be deactivated.
+
+```bash
+deactivate
+```
+
+Keep the virtual environment activated while
+completing the remaining installation steps.
+
+## 5. Verify the Installation
+
+SecBridge includes an automated test suite
+to verify the functionality of its components.
+
+Make sure the virtual environment is activated.
+
+```bash
+source .venv/bin/activate
+```
+
+Run the complete automated test suite.
+
+```bash
+python -m pytest -v
+```
+
+To run the complete test suite with code coverage
+and enforce the project's coverage requirement:
+
+```bash
+python -m pytest -v --cov=src --cov-report=term-missing --cov-fail-under=100
+```
+
+This command is also used by the project's
+GitHub Actions continuous integration workflow.
+
+The automated tests cover:
+
+- Configuration loading.
+- Input management.
+- Log collection and reading.
+- Suricata event processing.
+- Zeek event processing.
+- Syslog event processing.
+- OCSF normalization.
+- OCSF compliance and validation.
+- Local JSONL storage.
+- Splunk output.
+- Wazuh output.
+- Graylog output.
+- Output management.
+- Main application behavior.
+
+### Expected Results
+
+At the documented development milestone,
+SecBridge achieved the following results:
+
+| Test | Expected Result |
+| --- | --- |
+| Automated Python Tests | 189 passed |
+| Statement Coverage | 100% |
+| OCSF Compliance | Passed |
+
+The number of tests may change as new
+functionality is introduced.
+
+The automated test suite does not require
+live Suricata, Zeek, or SIEM connections.
+
+Live SIEM integration tests are performed
+separately and require configured destinations.
+
+If any automated tests fail, review the
+reported errors before continuing.
+
+For additional testing instructions, see
+the [Testing](testing.html) page.
+
+## 6. Create the Configuration File
 
 Copy the example configuration.
 
@@ -91,12 +254,15 @@ nano config/config.yaml
 Enable the desired inputs, configure their log paths,
 and enable the desired outputs.
 
+Disable any inputs or outputs that are not
+installed or configured.
+
 Local storage can be used without connecting to a SIEM.
 
 For more information, see the
 [Configuration](configuration.html) page.
 
-## 6. Connect Inputs and Outputs
+## 7. Connect Inputs and Outputs
 
 SecBridge requires at least one enabled input that
 produces supported security logs.
@@ -120,13 +286,27 @@ configuration, and connection instructions.
 See the [Outputs](outputs.html) page for SIEM
 configuration and connection instructions.
 
-## 7. Run SecBridge
+## 8. Run SecBridge
 
 Make sure the virtual environment is activated.
 
 ```bash
 source .venv/bin/activate
 ```
+
+If the Splunk output is enabled, configure the
+HEC token before starting SecBridge.
+
+For the default token environment variable:
+
+```bash
+read -rsp "Splunk HEC token: " SPLUNK_HEC_TOKEN
+echo
+export SPLUNK_HEC_TOKEN
+```
+
+The environment variable name must match the
+name specified in the configuration file.
 
 Start SecBridge.
 
@@ -147,7 +327,7 @@ valid events to enabled destinations.
 Generate new activity after starting SecBridge because
 existing log files are initially read from the end.
 
-## 8. Verify Local Storage
+## 9. Verify Local Storage
 
 If local storage is enabled, normalized events are
 stored in the configured JSONL file.
@@ -172,7 +352,14 @@ tail -f data/normalized.jsonl
 
 Press Ctrl+C to stop monitoring the file.
 
-## 9. Stop SecBridge
+If SIEM outputs are enabled, verify that the
+normalized events also appear in their respective
+destinations.
+
+See the [Outputs](outputs.html) page for
+destination-specific verification instructions.
+
+## 10. Stop SecBridge
 
 Press Ctrl+C in the terminal running SecBridge.
 
@@ -181,6 +368,22 @@ To deactivate the Python virtual environment:
 ```bash
 deactivate
 ```
+
+To run SecBridge again later, return to the
+project directory and activate the environment.
+
+```bash
+cd ~/SecBridge
+source .venv/bin/activate
+python src/secbridge.py
+```
+
+Adjust the project directory if SecBridge was
+installed in a different location.
+
+If Splunk is enabled, make sure the HEC token
+environment variable is available in the
+current terminal.
 
 ---
 
@@ -207,6 +410,74 @@ run the setup script again.
 bash scripts/setup_ocsf.sh
 ```
 
+## Virtual Environment Errors
+
+If activation fails because `.venv/bin/activate`
+is missing, verify that you are in the SecBridge
+project directory.
+
+Check the current directory.
+
+```bash
+pwd
+```
+
+Check whether the virtual environment exists.
+
+```bash
+ls -la .venv
+```
+
+If the virtual environment is missing, run
+the automated setup script again.
+
+```bash
+bash scripts/setup_ocsf.sh
+```
+
+Activate and verify the environment.
+
+```bash
+source .venv/bin/activate
+python --version
+which python
+```
+
+If manual creation fails because the venv module
+is unavailable, install the virtual environment
+support matching your Python installation or
+use the automated setup script with uv.
+
+Avoid installing SecBridge dependencies directly
+into the system Python environment.
+
+## Automated Test Failures
+
+If the automated test suite fails, verify that:
+
+- The virtual environment is activated.
+- The correct Python version is installed.
+- Required Python dependencies are installed.
+- The OCSF schema has been downloaded and compiled.
+- The OCSF validation toolkit is installed.
+
+Run the setup script again if necessary.
+
+```bash
+bash scripts/setup_ocsf.sh
+```
+
+Run the complete test suite.
+
+```bash
+python -m pytest -v --cov=src --cov-report=term-missing --cov-fail-under=100
+```
+
+Review any failed tests and reported errors.
+
+For additional information, see the
+[Testing](testing.html) page.
+
 ## Permission Denied
 
 SecBridge requires permission to read enabled input
@@ -226,6 +497,8 @@ ls -l /opt/zeek/logs/current/
 ls -l /var/log/syslog
 ls -l /var/log/auth.log
 ```
+
+Only check paths associated with installed inputs.
 
 Check whether a log file is readable.
 
@@ -287,7 +560,8 @@ tail -f /var/log/suricata/eve.json
 SecBridge validates normalized events before storing
 or forwarding them.
 
-If an event fails validation, it is not forwarded.
+If an event fails validation, it is not stored
+or forwarded.
 
 Check the following:
 
@@ -296,10 +570,11 @@ Check the following:
 - The event type is supported.
 - The source event contains the required fields.
 
-Run the compliance tests.
+Run the automated test suite, which includes
+OCSF compliance tests.
 
 ```bash
-python -m pytest tests/test_ocsf_compliance.py -v
+python -m pytest -v
 ```
 
 ## Connection Refused
@@ -506,8 +781,8 @@ Check the following:
 
 Certificate verification should remain enabled.
 
-Disabling verification should only be considered
-temporarily in an isolated testing environment.
+Resolve certificate trust and hostname errors
+before forwarding sensitive security logs.
 
 ## Events Not Appearing in the SIEM
 

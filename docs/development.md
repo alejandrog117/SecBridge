@@ -7,139 +7,104 @@ layout: default
 # Development
 
 SecBridge is designed to be modular and expandable.
-Developers can introduce new log sources, OCSF
-mappings, and output destinations without redesigning
-the entire application.
+New log sources, OCSF mappings, and output destinations
+can be introduced without redesigning the entire application.
 
 ## Repository Structure
 
 ```text
 SecBridge/
-├── .github/
-├── config/
-├── data/
-├── docs/
-├── scripts/
+├── .github/             # GitHub Actions workflows
+├── config/              # Configuration files
+├── data/                # Local event storage
+├── docs/                # Documentation website
+├── scripts/             # Automation scripts
 ├── src/
-│   ├── inputs/
-│   ├── ocsf/
-│   ├── outputs/
-│   └── secbridge.py
-├── tests/
+│   ├── inputs/          # Log collection
+│   ├── ocsf/            # Normalization and validation
+│   ├── outputs/         # Output integrations
+│   └── secbridge.py     # Main application
+├── tests/               # Automated and integration tests
 ├── .gitignore
 ├── README.md
 └── requirements-dev.txt
 ```
 
-| Directory | Purpose |
-| --- | --- |
-| `.github/` | GitHub Actions workflows |
-| `config/` | Configuration files |
-| `data/` | Local normalized event storage |
-| `docs/` | Documentation website |
-| `scripts/` | Installation and configuration scripts |
-| `src/` | SecBridge source code |
-| `src/inputs/` | Log collection components |
-| `src/ocsf/` | OCSF mapping and validation |
-| `src/outputs/` | Output integrations |
-| `tests/` | Automated and integration tests |
+The `.venv/` and `ocsf/` directories are generated
+during installation.
 
 ## Development Environment
 
 Complete the installation instructions in
 [Getting Started](getting-started.html).
 
-Activate the Python virtual environment.
+Activate the virtual environment:
 
 ```bash
 source .venv/bin/activate
 ```
 
-The current development environment uses:
-
-| Component | Version |
+| Component | Version or Technology |
 | --- | --- |
 | Operating System | Ubuntu |
-| Python | 3.14 |
+| Python | 3.14 or newer |
 | OCSF Schema | 1.7.0 |
 | OCSF Toolkit | 0.9.0 |
 | Configuration | YAML |
-| Testing Framework | pytest |
+| Testing | pytest and pytest-cov |
 | Version Control | Git and GitHub |
 
-## Adding a New Input
+## Extending SecBridge
 
-New input modules should be located in:
+### Adding an Input
 
-```text
-src/inputs/
-```
+Input modules are located in `src/inputs/`.
 
-To introduce a new log source:
-
-1. Identify the source log format.
-2. Identify supported event types.
-3. Create an input module.
-4. Integrate the module with the input manager.
-5. Add configuration settings.
-6. Create the required OCSF mappings.
-7. Add automated tests.
-8. Update the documentation.
+1. Identify the log format and supported event types.
+2. Create an input module.
+3. Integrate it with the input manager.
+4. Add configuration settings.
+5. Implement the required OCSF mappings.
+6. Add tests and update documentation.
 
 Input modules should handle malformed log entries
 without unnecessarily interrupting the connector.
 
-## Adding a New OCSF Mapping
+### Adding an OCSF Mapping
 
-OCSF mapping components are located in:
-
-```text
-src/ocsf/
-```
-
-To introduce a new event mapping:
+Mapping components are located in `src/ocsf/`.
 
 1. Identify the appropriate OCSF event class.
-2. Review the required OCSF attributes.
+2. Review required schema attributes.
 3. Create a mapping function.
 4. Register the mapping with the mapper registry.
-5. Validate the normalized event.
-6. Add automated and compliance tests.
+5. Add automated and OCSF compliance tests.
 
 All normalized events must pass OCSF validation
 before being stored or forwarded.
 
-For schema information, see:
+For schema information, see the
+[OCSF Schema Repository](https://github.com/ocsf/ocsf-schema).
 
-- [OCSF Website](https://ocsf.io/)
-- [OCSF Schema](https://github.com/ocsf/ocsf-schema)
+### Adding an Output
 
-## Adding a New Output
+Output modules are located in `src/outputs/`.
 
-Output modules are located in:
-
-```text
-src/outputs/
-```
-
-To introduce a new output destination:
-
-1. Identify the destination's supported ingestion methods.
+1. Identify the destination's ingestion methods.
 2. Create an output module.
-3. Implement authentication when required.
-4. Implement event forwarding and error handling.
-5. Integrate the module with the output manager.
-6. Add configuration settings.
-7. Create automated and integration tests.
-8. Update the documentation.
+3. Implement authentication, formatting, and error handling.
+4. Integrate it with the output manager.
+5. Add configuration settings.
+6. Add automated and integration tests.
+7. Update documentation.
 
 Output modules should accept validated OCSF events
-and handle destination-specific formatting when needed.
+and perform destination-specific formatting when required.
+
+For additional implementation details, see
+[Architecture](architecture.html).
 
 ## Git Branching
-
-SecBridge uses separate branches for development
-and stable releases.
 
 | Branch | Purpose |
 | --- | --- |
@@ -147,30 +112,37 @@ and stable releases.
 | `development` | Active development and integration |
 | Feature branches | Individual features and improvements |
 
-Create a feature branch from development.
+Create a feature branch from development:
 
 ```bash
 git checkout development
-git pull origin development
+git pull --ff-only origin development
 git checkout -b feature/feature-name
 ```
 
-After implementing and testing the changes:
+After implementing and testing changes, review
+the modified files:
 
 ```bash
-git add .
+git status
+git diff
+```
+
+Stage the intended changes, commit, and push:
+
+```bash
+git add -p
 git commit -m "Describe the implemented changes"
 git push -u origin feature/feature-name
 ```
 
-Submit a pull request targeting the development
-branch for review and integration.
+New files must be staged separately using `git add`
+with the appropriate file paths.
 
+Submit a pull request targeting the development branch.
 Stable changes can later be merged into main.
 
 ## Development Standards
-
-Developers should follow these practices:
 
 - Maintain the modular project structure.
 - Use descriptive function and variable names.
@@ -180,40 +152,29 @@ Developers should follow these practices:
 - Validate normalized events against OCSF.
 - Add tests for new functionality.
 - Update documentation when functionality changes.
-- Avoid committing generated logs or sensitive files.
+- Never commit sensitive logs, credentials, or private keys.
 
 ## Testing Requirements
 
-Run the automated test suite before submitting
-changes.
-
-```bash
-python -m pytest -v
-```
-
-Verify the project's coverage requirement.
+Before submitting changes, run the complete automated
+test suite with coverage verification:
 
 ```bash
 python -m pytest -v --cov=src --cov-report=term-missing --cov-fail-under=100
 ```
 
-New integrations should also be tested against
-their intended destinations when possible.
+New integrations should also be tested against their
+intended destinations when possible.
 
-For additional information, see [Testing](testing.html).
+See [Testing](testing.html) for detailed instructions.
 
 ## Current Limitations
 
-SecBridge is an academic project under active
-development.
+SecBridge is an academic project under active development.
 
-Current limitations include:
-
-- Limited input sources and event mappings.
-- Limited SIEM output integrations.
-- Individual OCSF validation for each event.
-- No persistent event delivery queue.
-- No automatic output delivery retries.
+- Limited input sources, event mappings, and output integrations.
+- OCSF validation is performed individually for each event.
+- No persistent event queues or automatic SIEM delivery retries.
 - No automatic replay of previously collected logs.
 - No automatic local storage retention management.
 - Graylog forwarding uses unencrypted UDP.
@@ -222,67 +183,56 @@ Current limitations include:
 - Simultaneous delivery to all three supported SIEMs
   has not been verified together.
 
-SecBridge should not be considered production-ready
-without additional testing and security improvements.
+SecBridge is not currently considered production-ready.
 
 ## Future Development
 
-The following improvements are planned or being
-considered for future development.
+The following improvements are planned or being considered.
+They are not currently implemented unless otherwise documented.
 
-### Additional Inputs
+### Input Expansion
 
-- Generic JSON logs.
-- Common Event Format (CEF).
-- NetFlow and IPFIX.
-- Additional Suricata event types.
-- Additional Zeek log types.
+- Generic JSON and Common Event Format (CEF).
+- Native NetFlow and IPFIX ingestion.
+- Additional Suricata and Zeek event types.
+- Additional network protocol mappings, including DHCP, FTP, and NTP.
 - Windows Event Logs.
 - LDAP and Active Directory authentication logs.
 - Cloud security and authentication logs.
 
-### Additional Outputs
+### Output Expansion
 
-- Elastic Stack.
-- OpenSearch.
+- Elastic Stack and OpenSearch.
 - Additional SIEM platforms.
 - Encrypted Graylog forwarding.
-- Additional supported forwarding protocols.
+- Additional forwarding protocols.
 
-### Performance Improvements
+### Performance and Reliability
 
 - Batch OCSF validation.
 - Improved event processing efficiency.
-- Configurable queue sizes.
-- Persistent event queues.
+- Configurable and persistent event queues.
 - Automatic delivery retries.
-- Improved high-volume log handling.
-- Performance and load testing.
+- Log checkpoints and event replay.
+- High-volume performance and load testing.
 
 ### Cross-Platform Support
 
-- Native Windows support.
-- Native macOS support.
-- Automatic operating system detection.
-- Automatic architecture detection.
+- Native Windows and macOS support.
+- Automatic operating system and architecture detection.
 - Additional installation methods.
-- Platform-independent configuration options.
+- Platform-independent configuration and log paths.
 
-### Security Improvements
+### Security Hardening
 
 - Stronger configuration validation.
-- Improved credential handling.
-- Stronger transport security enforcement.
+- Improved credential handling and transport security.
 - Improved file and directory protection.
 - Log entry size limits.
 - Sensitive data filtering and redaction.
 - Improved certificate management.
 - Dependency integrity verification.
-- Automated security scanning.
-- Additional security testing.
-
-These improvements have not all been implemented
-and represent potential future development work.
+- Automated security scanning and testing.
 
 ### Monitoring and Management
 
@@ -290,52 +240,38 @@ and represent potential future development work.
 - Event processing statistics.
 - Input and output status reporting.
 - Improved error reporting.
-- Configurable log retention.
-- Improved operational visibility.
+- Configurable log rotation and retention.
 
 ## Contributing
 
-Contributions may include:
+Contributions are welcome in areas including
+new integrations, OCSF mappings, bug fixes,
+security, performance, testing, and documentation.
 
-- New input integrations.
-- New output integrations.
-- Additional OCSF mappings.
-- Bug fixes.
-- Security improvements.
-- Performance improvements.
-- Automated tests.
-- Documentation improvements.
-
-Before submitting changes, verify that the existing
-tests pass and that new functionality is documented.
+Before submitting changes, ensure existing tests pass
+and new functionality is tested and documented.
 
 ## Reporting Issues
 
-Issues can be reported through the SecBridge
-GitHub repository.
+Report issues through
+[GitHub Issues](https://github.com/alejandrog117/SecBridge/issues).
 
-Include the following information when applicable:
+Include relevant information:
 
-- Operating system and version.
-- Python version.
+- Operating system and Python version.
 - SecBridge version or commit.
-- Relevant input or output.
-- Description of the problem.
-- Steps to reproduce the problem.
+- Affected input or output.
+- Problem description and reproduction steps.
 - Relevant error messages.
 
 Remove credentials, private network information,
-and sensitive log contents before submitting
-an issue.
-
-[SecBridge GitHub Issues](https://github.com/alejandrog117/SecBridge/issues)
+and sensitive log contents before submitting an issue.
 
 ## Project Information
 
 SecBridge was developed as a CSC 499 Senior Design
-project to explore standardized security log
-collection, normalization, validation, and
-SIEM integration.
+project to explore standardized security log collection,
+normalization, validation, and SIEM integration.
 
 The project provides a foundation for expanding
 security log interoperability through OCSF.
