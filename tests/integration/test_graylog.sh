@@ -11,9 +11,14 @@ echo "SecBridge Graylog Integration Test"
 echo "=================================="
 
 # Graylog connection settings
-read -r -p "Graylog API URL [http://localhost:9000/api]: " GRAYLOG_URL
-GRAYLOG_URL="${GRAYLOG_URL:-http://localhost:9000/api}"
+read -r -p "Graylog URL [http://localhost:9000]: " GRAYLOG_URL
+GRAYLOG_URL="${GRAYLOG_URL:-http://localhost:9000}"
 GRAYLOG_URL="${GRAYLOG_URL%/}"
+
+# Automatically append the API path if missing
+if [[ "$GRAYLOG_URL" != */api ]]; then
+    GRAYLOG_URL="$GRAYLOG_URL/api"
+fi
 
 read -r -p "Graylog GELF host [127.0.0.1]: " GRAYLOG_HOST
 GRAYLOG_HOST="${GRAYLOG_HOST:-127.0.0.1}"
@@ -155,7 +160,22 @@ import json
 import sys
 
 test_id = sys.argv[1]
-response = json.load(sys.stdin)
+
+try:
+    response = json.load(sys.stdin)
+except (ValueError, TypeError):
+    print(
+        "[WARN] Graylog returned an invalid JSON response.",
+        file=sys.stderr
+    )
+    sys.exit(1)
+
+if not isinstance(response, dict):
+    print(
+        "[WARN] Unexpected Graylog response format.",
+        file=sys.stderr
+    )
+    sys.exit(1)
 
 for result in response.get("messages", []):
 
