@@ -1,3 +1,4 @@
+import argparse
 import json
 import os
 
@@ -8,10 +9,13 @@ from ocsf.validator import validate_ocsf_event, check_ocsf_dependencies
 from outputs.manager import OutputManager
 
 
-def main():
+def main(config_path=None):
     print("SecBridge: Starting connector...")
 
-    config = load_config()
+    if config_path is None:
+        config = load_config()
+    else:
+        config = load_config(config_path)
 
     # Verify official OCSF dependencies
     try:
@@ -116,5 +120,20 @@ def main():
         manager.stop()
 
 
+def cli():
+    parser = argparse.ArgumentParser(
+        description="SecBridge Security Log Connector"
+    )
+
+    parser.add_argument(
+        "--config",
+        help="Path to a custom YAML configuration file",
+        default=None
+    )
+
+    args = parser.parse_args()
+    main(args.config)
+
+
 if __name__ == "__main__":
-    main()
+    cli()
