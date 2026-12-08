@@ -6,244 +6,262 @@ layout: default
 
 # Inputs
 
-SecBridge supports multiple security log sources.
-Each input can be enabled or disabled independently
-through the configuration file.
+SecBridge collects security logs from Suricata, Zeek, and Syslog.
+Each input can be enabled independently, and multiple inputs can
+operate simultaneously.
 
 ## Supported Inputs
 
-| Input | Supported Events | Format |
-| --- | --- | --- |
-| Suricata | Flow, Alert, DNS | JSON |
-| Zeek | Connection, DNS, HTTP | JSON |
-| Syslog | Authentication, Sudo, System | Text |
+| Input | Event Type | Format | OCSF Class | Class UID |
+| --- | --- | --- | --- | --- |
+| Suricata | Flow | JSON | Network Activity | 4001 |
+| Suricata | Alert | JSON | Detection Finding | 2004 |
+| Suricata | DNS | JSON | DNS Activity | 4003 |
+| Zeek | Connection | JSON | Network Activity | 4001 |
+| Zeek | DNS | JSON | DNS Activity | 4003 |
+| Zeek | HTTP | JSON | HTTP Activity | 4002 |
+| Syslog | Authentication | Text | Authentication | 3002 |
+| Syslog | Sudo | Text | Base Event | 0 |
+| Syslog | System | Text | Base Event | 0 |
+
+SecBridge currently supports nine event mappings across
+three security log sources.
+
+## Prerequisites
+
+Complete the installation instructions in
+[Getting Started](getting-started.html).
+
+Run SecBridge commands from the project directory with
+the virtual environment activated:
+
+```bash
+source .venv/bin/activate
+```
+
+Create a local configuration file if one does not already exist:
+
+```bash
+cp -n config/config.example.yaml config/config.yaml
+```
+
+Only enable inputs that are installed and configured.
+See [Configuration](configuration.html) for additional details.
 
 ---
 
 ## Suricata
 
-Suricata is an open-source network intrusion detection,
-intrusion prevention, and network monitoring tool.
+Suricata is a network intrusion detection, intrusion prevention,
+and monitoring tool. SecBridge collects supported events from
+its EVE JSON log file.
 
-SecBridge reads supported events from Suricata's
-EVE JSON log file.
-
-### 1. Install Suricata
+### 1. Installation
 
 On Ubuntu:
 
 ```bash
 sudo apt update
 sudo apt install -y suricata
-```
-
-Verify the installation.
-
-```bash
 suricata --version
 ```
 
 ### 2. Configure Suricata
 
-Open the Suricata configuration file.
+Open the configuration file:
 
 ```bash
 sudo nano /etc/suricata/suricata.yaml
 ```
 
-Verify that EVE JSON logging is enabled and includes
-the following event types:
+Verify that the existing EVE JSON configuration includes
+the following settings:
 
-- alert
-- flow
-- dns
-
-The default EVE JSON log location is:
-
-```text
-/var/log/suricata/eve.json
+```yaml
+outputs:
+  - eve-log:
+      enabled: yes
+      filetype: regular
+      filename: eve.json
+      types:
+        - alert
+        - flow
+        - dns
 ```
 
-Identify the available network interfaces.
+This is a simplified example. Modify the existing configuration
+rather than replacing the entire outputs section.
+Additional event types can remain enabled.
+
+Identify the network interface:
 
 ```bash
 ip -br addr
 ```
 
-Configure Suricata to monitor the appropriate network
-interface in its configuration file.
+For installations using AF_PACKET, configure the appropriate
+interface in the existing `af-packet` section:
 
-Test the configuration.
+```yaml
+af-packet:
+  - interface: YOUR_INTERFACE
+```
+
+Replace `YOUR_INTERFACE` with the actual interface name.
+Preserve other capture settings.
+
+Install or update detection rules and validate the configuration:
 
 ```bash
+sudo suricata-update
 sudo suricata -T -c /etc/suricata/suricata.yaml
 ```
+
+Resolve configuration errors before starting the service.
 
 ### 3. Start Suricata
 
 ```bash
 sudo systemctl enable --now suricata
 sudo systemctl restart suricata
-```
-
-Verify that Suricata is running.
-
-```bash
 sudo systemctl status suricata
 ```
 
-### 4. Configure File Permissions
+The default log file is:
 
-Check the log file permissions.
+```text
+/var/log/suricata/eve.json
+```
+
+### 4. File Permissions
+
+Check the log file ownership:
 
 ```bash
 ls -l /var/log/suricata/eve.json
 ```
 
-If the log file is owned by the suricata group,
-add the current user to that group.
+If the file belongs to the `suricata` group and access
+is authorized:
 
 ```bash
 sudo usermod -aG suricata "$USER"
 ```
 
-Log out and log back in to apply the group change.
+Log out and log back in after changing group membership.
 
-Verify that the log file is readable.
+Verify read access:
 
 ```bash
 test -r /var/log/suricata/eve.json && echo "Readable"
 ```
 
-Group ownership may vary depending on the installation.
+### 5. SecBridge Configuration
 
-### 5. Connect Suricata to SecBridge
-
-Open the SecBridge configuration file.
-
-```bash
-nano config/config.yaml
-```
-
-Under the inputs section, configure Suricata.
+Open `config/config.yaml` and configure the Suricata input:
 
 ```yaml
-suricata:
-  enabled: true
-  path: /var/log/suricata/eve.json
+inputs:
+  suricata:
+    enabled: true
+    path: /var/log/suricata/eve.json
 ```
 
-Start SecBridge.
+Preserve other configuration sections.
+
+### 6. Generate and Verify Events
+
+Start SecBridge using the instructions in
+[Running and Verifying Inputs](#running-and-verifying-inputs).
+
+Install test utilities if necessary:
 
 ```bash
-source .venv/bin/activate
-python src/secbridge.py
+sudo apt install -y dnsutils curl
 ```
 
-### 6. Generate Test Events
+| Event | Test Command | Class UID |
+| --- | --- | --- |
+| DNS | `dig example.com` | 4003 |
+| Flow | `curl https://example.com` | 4001 |
+| Alert | Activity matching an installed detection rule | 2004 |
 
-From another terminal, generate network activity.
-
-Install DNS utilities if needed.
+Monitor raw Suricata events:
 
 ```bash
-sudo apt install -y dnsutils
+tail -n 0 -F /var/log/suricata/eve.json
 ```
 
-Generate DNS activity.
+Monitor alerts specifically:
 
 ```bash
-dig example.com
+tail -n 0 -F /var/log/suricata/eve.json | grep --line-buffered '"event_type":"alert"'
 ```
 
-Generate network traffic.
+Alert generation depends on installed detection rules.
+Normal activity, including DHCP traffic, may trigger alerts
+depending on the rules and network configuration.
 
-```bash
-curl https://example.com
-```
+DNS queries and HTTP requests do not necessarily generate alerts.
+Flow records may appear after connections close or expire.
 
-Suricata alerts depend on the installed detection
-rules and observed network traffic.
-
-Verify that detection rules are installed.
-
-```bash
-sudo suricata-update
-sudo systemctl restart suricata
-```
-
-Only generate test traffic on authorized networks.
-
-### 7. Verify Events
-
-Monitor Suricata's raw log file.
-
-```bash
-tail -f /var/log/suricata/eve.json
-```
-
-If SecBridge local storage is enabled, monitor
-the normalized events.
-
-```bash
-tail -f data/normalized.jsonl
-```
-
-Flow events may appear after a connection ends
-or the flow expires.
-
-### Additional Resources
-
-- [Suricata Website](https://suricata.io/)
-- [Suricata Documentation](https://docs.suricata.io/)
+For additional information, see
+[Suricata Documentation](https://docs.suricata.io/).
 
 ---
 
 ## Zeek
 
-Zeek is an open-source network security monitoring
-tool that generates detailed logs about network activity.
+Zeek is a network security monitoring tool that generates
+detailed logs about network activity.
 
-SecBridge supports the following Zeek log files:
+SecBridge supports the following JSON-formatted log files:
 
-| Log File | Event Type |
+| Log File | Class UID |
 | --- | --- |
-| conn.log | Network connections |
-| dns.log | DNS activity |
-| http.log | HTTP activity |
+| `conn.log` | 4001 |
+| `dns.log` | 4003 |
+| `http.log` | 4002 |
 
-### 1. Install Zeek
+### 1. Installation
 
-Install Zeek using the official installation instructions
-for the operating system and distribution version.
-
+Follow the official
 [Zeek Installation Documentation](https://docs.zeek.org/en/current/install.html)
+for your operating system and architecture.
 
-Verify the installation.
+Check system information:
+
+```bash
+cat /etc/os-release
+uname -m
+```
+
+The following examples assume Zeek is installed under
+`/opt/zeek` and managed using ZeekControl.
+
+Verify the installation:
 
 ```bash
 /opt/zeek/bin/zeek --version
 ```
 
-The installation directory may vary.
+Adjust the paths if Zeek is installed elsewhere.
 
 ### 2. Configure the Network Interface
 
-Identify the available network interfaces.
+Identify available interfaces:
 
 ```bash
 ip -br addr
 ```
 
-For a standard standalone ZeekControl installation,
-open the node configuration file.
+Open the Zeek node configuration:
 
 ```bash
 sudo nano /opt/zeek/etc/node.cfg
 ```
 
-Configure the standalone node to monitor the
-appropriate network interface.
+Modify the existing standalone node:
 
 ```ini
 [zeek]
@@ -252,21 +270,17 @@ host=localhost
 interface=YOUR_INTERFACE
 ```
 
-Replace YOUR_INTERFACE with the actual network
-interface name.
-
-Modify the existing standalone node configuration
-rather than creating a duplicate node.
+Replace `YOUR_INTERFACE` with the actual interface name.
 
 ### 3. Enable JSON Logging
 
-Open the local Zeek policy file.
+Open the local Zeek policy file:
 
 ```bash
 sudo nano /opt/zeek/share/zeek/site/local.zeek
 ```
 
-Add the following line if it is not already present.
+Add the following line if it is not already present:
 
 ```text
 @load policy/tuning/json-logs
@@ -277,496 +291,467 @@ The default tab-separated format is not supported.
 
 ### 4. Start Zeek
 
-Check the configuration.
+Check and deploy the configuration:
 
 ```bash
 sudo /opt/zeek/bin/zeekctl check
-```
-
-Deploy the configuration.
-
-```bash
 sudo /opt/zeek/bin/zeekctl deploy
-```
-
-Verify that Zeek is running.
-
-```bash
 sudo /opt/zeek/bin/zeekctl status
 ```
 
-### 5. Verify Log Files
+Resolve configuration errors before deployment.
 
-The default log directory for this installation is:
+### 5. File Permissions
 
-```text
-/opt/zeek/logs/current/
-```
-
-List the available log files.
+Inspect the log directory:
 
 ```bash
 ls -l /opt/zeek/logs/current/
 ```
 
-Check whether the current user can read the logs.
-
-```bash
-test -r /opt/zeek/logs/current/conn.log && echo "Readable"
-```
-
-If the installation uses a zeek group, the user
-may need to be added to that group.
+If the installation uses the `zeek` group and access
+is authorized:
 
 ```bash
 sudo usermod -aG zeek "$USER"
 ```
 
-Verify the actual group ownership before making
-permission changes.
+Log out and log back in after changing group membership.
 
-Log out and log back in after changing groups.
-
-### 6. Connect Zeek to SecBridge
-
-Open the SecBridge configuration file.
+Verify read access and JSON formatting:
 
 ```bash
-nano config/config.yaml
-```
-
-Under the inputs section, configure Zeek.
-
-```yaml
-zeek:
-  enabled: true
-  path: /opt/zeek/logs/current/
-```
-
-The configured path must point to the directory
-containing the supported Zeek log files.
-
-Start SecBridge.
-
-```bash
-source .venv/bin/activate
-python src/secbridge.py
-```
-
-### 7. Generate Test Events
-
-Generate DNS activity.
-
-```bash
-dig example.com
-```
-
-Generate HTTP activity.
-
-```bash
-curl http://example.com
-```
-
-Generate additional network connection activity.
-
-```bash
-curl https://example.com
-```
-
-Zeek must be monitoring the interface carrying
-the generated traffic.
-
-Encrypted HTTPS traffic does not normally produce
-the same HTTP request details as unencrypted HTTP.
-
-### 8. Verify Events
-
-Monitor the raw Zeek logs.
-
-```bash
-tail -f /opt/zeek/logs/current/conn.log
-```
-
-```bash
-tail -f /opt/zeek/logs/current/dns.log
-```
-
-```bash
-tail -f /opt/zeek/logs/current/http.log
+test -r /opt/zeek/logs/current/conn.log && echo "Readable"
+head -n 1 /opt/zeek/logs/current/conn.log
 ```
 
 Some log files may not exist until the corresponding
 network activity is observed.
 
-Verify normalized events in SecBridge.
+### 6. SecBridge Configuration
 
-```bash
-tail -f data/normalized.jsonl
+Configure the Zeek input in `config/config.yaml`:
+
+```yaml
+inputs:
+  zeek:
+    enabled: true
+    path: /opt/zeek/logs/current/
 ```
 
-### Additional Resources
+The configured path must point to the log directory,
+not an individual log file.
 
-- [Zeek Website](https://zeek.org/)
-- [Zeek Documentation](https://docs.zeek.org/)
+### 7. Generate and Verify Events
+
+Start SecBridge before generating new events.
+
+| Event | Test Command | Expected Log |
+| --- | --- | --- |
+| Connection | `curl https://example.com` | `conn.log` |
+| DNS | `dig example.com` | `dns.log` |
+| HTTP | `curl http://example.com` | `http.log` |
+
+Monitor the supported log files:
+
+```bash
+tail -n 0 -F /opt/zeek/logs/current/conn.log
+```
+
+```bash
+tail -n 0 -F /opt/zeek/logs/current/dns.log
+```
+
+```bash
+tail -n 0 -F /opt/zeek/logs/current/http.log
+```
+
+Connection records may appear after connections close or expire.
+Encrypted HTTPS traffic does not normally produce the same
+HTTP details as unencrypted HTTP traffic.
+
+For additional information, see
+[Zeek Documentation](https://docs.zeek.org/).
 
 ---
 
 ## Syslog
 
-Syslog is a standard mechanism for collecting and
-forwarding system and application log messages.
+SecBridge collects local and remote Syslog messages
+from text log files.
 
-SecBridge supports local and remote Syslog collection
-through log files.
+Supported authentication events include SSH and PAM login,
+logout, and authentication activity.
 
-Supported event categories include:
+Sudo and general system messages currently use the
+OCSF Base Event class with different activity identifiers.
 
-- Authentication events.
-- SSH login activity.
-- PAM authentication activity.
-- Sudo commands.
-- General system messages.
+### 1. Installation
 
-### 1. Install Rsyslog
+On Ubuntu:
 
 ```bash
 sudo apt update
 sudo apt install -y rsyslog
-```
-
-Start and enable Rsyslog.
-
-```bash
 sudo systemctl enable --now rsyslog
-```
-
-Verify the service status.
-
-```bash
 sudo systemctl status rsyslog
 ```
 
-### 2. Verify Log Files
-
-Common Ubuntu Syslog locations include:
+Common log locations:
 
 ```text
 /var/log/syslog
 /var/log/auth.log
 ```
 
-Check whether the files exist.
+### 2. Configure Log Formatting
+
+SecBridge expects an ISO-style timestamp, hostname,
+application name, optional process identifier, and message.
+
+Example:
+
+```text
+2026-01-01T12:00:00+00:00 example-host sshd[1234]: Example message
+```
+
+Inspect existing logs:
+
+```bash
+tail -n 5 /var/log/syslog
+tail -n 5 /var/log/auth.log
+```
+
+If the logs use an unsupported format, review the
+Rsyslog configuration:
+
+```bash
+sudo nano /etc/rsyslog.conf
+```
+
+The following directive selects the ISO-style file template:
+
+```text
+$ActionFileDefaultTemplate RSYSLOG_FileFormat
+```
+
+Modify the existing template directive when appropriate.
+Individual file output actions may specify their own templates.
+
+Validate and restart Rsyslog after making changes:
+
+```bash
+sudo rsyslogd -N1
+sudo systemctl restart rsyslog
+```
+
+Resolve configuration errors before restarting.
+
+Existing log entries are not automatically converted.
+
+### 3. File Permissions
+
+Check log file ownership:
 
 ```bash
 ls -l /var/log/syslog /var/log/auth.log
 ```
 
-SecBridge expects supported Syslog text messages
-with ISO-style timestamps.
-
-If the installation uses a different log format,
-configure Rsyslog to use RSYSLOG_FileFormat for
-the files being monitored.
-
-Validate any Rsyslog configuration changes.
-
-```bash
-sudo rsyslogd -N1
-```
-
-Restart Rsyslog after making changes.
-
-```bash
-sudo systemctl restart rsyslog
-```
-
-### 3. Configure File Permissions
-
-On Ubuntu, access to system logs is commonly
-provided through the adm group.
-
-Verify the log file ownership before adding
-the current user to the group.
+On Ubuntu, authorized users may require membership
+in the `adm` group:
 
 ```bash
 sudo usermod -aG adm "$USER"
 ```
 
-Log out and log back in to apply the change.
+Log out and log back in after changing group membership.
 
-Verify that the files are readable.
+Verify read access:
 
 ```bash
 test -r /var/log/syslog && echo "Syslog readable"
 test -r /var/log/auth.log && echo "Auth log readable"
 ```
 
-### 4. Connect Syslog to SecBridge
+The `adm` group may provide access to other sensitive logs.
+Only grant access to authorized users.
 
-Open the SecBridge configuration file.
+### 4. SecBridge Configuration
 
-```bash
-nano config/config.yaml
-```
-
-Under the inputs section, configure Syslog.
+Configure Syslog in `config/config.yaml`:
 
 ```yaml
-syslog:
-  enabled: true
-  paths:
-    - /var/log/syslog
-    - /var/log/auth.log
+inputs:
+  syslog:
+    enabled: true
+    paths:
+      - /var/log/syslog
+      - /var/log/auth.log
 ```
 
-Remove any paths that are not available or
-are not required.
+Multiple files can be monitored simultaneously.
+Remove paths that are unavailable or unnecessary.
 
-Start SecBridge.
+### 5. Generate and Verify Events
+
+Start SecBridge before generating new events.
+
+| Event | Test Activity | Class UID |
+| --- | --- | --- |
+| System | `logger -t secbridge_test "SecBridge test"` | 0 |
+| Sudo | `sudo whoami` | 0 |
+| Authentication | Authorized SSH login or logout | 3002 |
+
+For SSH testing, connect to an authorized account on a
+configured SSH server:
 
 ```bash
-source .venv/bin/activate
-python src/secbridge.py
+ssh USERNAME@SERVER_ADDRESS
 ```
 
-### 5. Generate Test Events
+Replace the placeholders with the appropriate account
+and server. Exit the session when finished.
 
-Generate a general system message.
+Monitor raw Syslog events:
 
 ```bash
-logger -t secbridge_test "SecBridge Syslog test"
+tail -n 0 -F /var/log/syslog /var/log/auth.log
 ```
 
-Generate sudo activity.
+Authentication logging depends on the system configuration.
 
-```bash
-sudo whoami
-```
-
-Authentication events can be generated through
-normal login, logout, or authorized SSH activity.
-
-### 6. Verify Events
-
-Monitor the raw system logs.
-
-```bash
-tail -f /var/log/syslog
-```
-
-Monitor authentication logs.
-
-```bash
-tail -f /var/log/auth.log
-```
-
-Verify normalized events.
-
-```bash
-tail -f data/normalized.jsonl
-```
+For additional information, see
+[Rsyslog Documentation](https://www.rsyslog.com/doc/).
 
 ---
 
-## Remote Syslog Collection
+## Remote Syslog
 
-SecBridge supports remote Syslog collection using
-Rsyslog as a receiver.
+Remote machines can forward Syslog messages to an Rsyslog
+receiver running on the SecBridge machine.
 
-Remote machines forward their logs to the receiver,
-which writes them to a local file monitored by SecBridge.
+Rsyslog handles network transport. SecBridge reads the
+received messages from a local file.
 
-### Data Flow
-
-```text
-Remote Machine
-      |
-Rsyslog Sender
-      |
- TCP or mTLS
-      |
-Rsyslog Receiver
-      |
-/var/log/secbridge/remote.log
-      |
-   SecBridge
-      |
-OCSF Normalization and Validation
-      |
-Enabled Outputs
-```
-
-### Supported Transport Methods
-
-| Method | Default Port | Encryption |
+| Transport | Default Port | Encryption |
 | --- | --- | --- |
-| TCP | 5514 | No |
-| Mutual TLS | 6514 | Yes |
+| TCP | 5514/TCP | No |
+| Mutual TLS | 6514/TCP | Yes |
 
-Mutual TLS is recommended for remote collection
-because it encrypts traffic and authenticates
-the sender and receiver.
+Mutual TLS is recommended because it encrypts traffic
+and authenticates both machines.
 
-### 1. Configure the Receiver
+The following scripts configure remote collection:
 
-On the machine receiving remote Syslog events,
-run the receiver setup script.
+| Script | Purpose |
+| --- | --- |
+| `setup_rsyslog_receiver.sh` | Configures the receiving machine |
+| `setup_rsyslog_sender.sh` | Configures the sending machine |
+| `enroll_rsyslog_client.sh` | Signs client certificates |
 
-```bash
-sudo bash scripts/setup_rsyslog_receiver.sh
-```
+Complete the receiver, sender, certificate enrollment,
+and firewall instructions in [Scripts](scripts.html).
 
-Follow the interactive configuration prompts.
-
-### 2. Configure the Sender
-
-On the remote machine generating the logs,
-run the sender setup script.
-
-```bash
-sudo bash scripts/setup_rsyslog_sender.sh
-```
-
-The setup scripts must be available on the
-appropriate machines.
-
-When using mutual TLS, certificate enrollment
-must be completed before forwarding can begin.
-
-See the [Scripts](scripts.html) page for the complete
-sender, receiver, and certificate enrollment procedure.
-
-### 3. Configure the Firewall
-
-On the receiving machine, check the firewall status.
-
-```bash
-sudo ufw status verbose
-```
-
-For standard TCP forwarding:
-
-```bash
-sudo ufw allow from TRUSTED_SENDER_IP to any port 5514 proto tcp
-```
-
-For encrypted Syslog forwarding:
-
-```bash
-sudo ufw allow from TRUSTED_SENDER_IP to any port 6514 proto tcp
-```
-
-Replace TRUSTED_SENDER_IP with the authorized
-sender's IP address.
-
-Only allow the port required by the selected
-transport method.
-
-For additional firewall instructions, see
-[Getting Started](getting-started.html).
-
-### 4. Connect Remote Syslog to SecBridge
-
-On the SecBridge machine, open the configuration.
-
-```bash
-nano config/config.yaml
-```
-
-Add the remote log file under the Syslog input.
+After configuring remote forwarding, add the receiver's
+log file to the Syslog input:
 
 ```yaml
-syslog:
-  enabled: true
-  paths:
-    - /var/log/secbridge/remote.log
+inputs:
+  syslog:
+    enabled: true
+    paths:
+      - /var/log/syslog
+      - /var/log/auth.log
+      - /var/log/secbridge/remote.log
 ```
 
-Local log paths can also be included if needed.
+Include only the paths required for your environment.
 
-Verify that the SecBridge user has permission
-to read the remote log file.
+Verify read access:
 
 ```bash
-ls -l /var/log/secbridge/remote.log
+test -r /var/log/secbridge/remote.log && echo "Readable"
 ```
 
-Start SecBridge.
-
-```bash
-source .venv/bin/activate
-python src/secbridge.py
-```
-
-### 5. Generate a Remote Test Event
-
-On the remote sender:
+Generate a test message on the sender:
 
 ```bash
 logger -t secbridge_test "Remote Syslog test"
 ```
 
-On the receiver, verify that the message arrives.
+Verify that the message arrives on the receiver:
 
 ```bash
-tail -f /var/log/secbridge/remote.log
+tail -n 0 -F /var/log/secbridge/remote.log
 ```
 
-On the SecBridge machine, verify that the event
-has been normalized.
-
-```bash
-tail -f data/normalized.jsonl
-```
-
-### Additional Resources
-
-- [Rsyslog Website](https://www.rsyslog.com/)
-- [Rsyslog Documentation](https://www.rsyslog.com/doc/)
+If SecBridge is running, the message should be normalized
+as an OCSF Base Event with class UID 0.
 
 ---
 
-## Input Troubleshooting
+## Running and Verifying Inputs
+
+### Enable Local Storage
+
+To inspect normalized events locally, configure storage
+in `config/config.yaml`:
+
+```yaml
+storage:
+  enabled: true
+  path: data/normalized.jsonl
+```
+
+Local storage is optional when forwarding events to
+configured SIEM destinations.
+
+### Start SecBridge
+
+```bash
+source .venv/bin/activate
+python src/secbridge.py
+```
+
+SecBridge initially reads existing log files from the end.
+Generate new events after starting the connector.
+
+Only supported events that pass OCSF validation
+are stored or forwarded.
+
+### Monitor Normalized Events
+
+From another terminal in the project directory:
+
+```bash
+tail -n 0 -F data/normalized.jsonl
+```
+
+For formatted JSON output, optionally install jq:
+
+```bash
+sudo apt install -y jq
+```
+
+Monitor formatted events:
+
+```bash
+tail -n 0 -F data/normalized.jsonl | jq --unbuffered .
+```
+
+### Filter and Count Events
+
+Filter by input source:
+
+```bash
+jq -c 'select(.metadata.product.name == "Suricata")' data/normalized.jsonl
+```
+
+Replace `Suricata` with `Zeek` or `Syslog` as needed.
+
+Filter by OCSF class:
+
+```bash
+jq -c 'select(.class_uid == 4003)' data/normalized.jsonl
+```
+
+Use the class UID from the supported inputs table.
+
+Count events by source and class:
+
+```bash
+jq -r '[.metadata.product.name, .class_uid] | @tsv' data/normalized.jsonl | sort | uniq -c
+```
+
+Verify the OCSF version:
+
+```bash
+jq -r '.metadata.version' data/normalized.jsonl | sort | uniq -c
+```
+
+The expected OCSF version is 1.7.0.
+
+If local storage is disabled, verify events using
+the configured SIEM destinations.
+
+See [Outputs](outputs.html) for destination verification
+and [Testing](testing.html) for automated and live testing.
+
+---
+
+## Troubleshooting
 
 | Problem | Possible Solution |
 | --- | --- |
-| Permission denied | Verify file ownership and user groups |
-| Suricata produces no logs | Check service status and network interface |
-| Suricata produces no alerts | Verify detection rules and monitored traffic |
-| Zeek produces no logs | Check ZeekControl status and network interface |
-| Zeek events are not processed | Verify JSON logging is enabled |
-| Syslog events are not processed | Verify log paths and timestamp format |
-| Remote logs are not received | Check sender, receiver, network, and firewall |
-| Mutual TLS connection fails | Check certificates, hostnames, and CA trust |
-| No normalized events appear | Check enabled inputs and OCSF validation |
+| Permission denied | Verify log ownership, directory access, and user groups |
+| Suricata produces no logs | Check service status, capture interface, and EVE logging |
+| Suricata produces no alerts | Verify detection rules and matching traffic |
+| Zeek produces no logs | Check ZeekControl status and capture interface |
+| Zeek events are not processed | Verify JSON logging and the configured directory |
+| Zeek HTTP events are missing | Generate unencrypted HTTP traffic |
+| DNS events are missing | Check the monitored interface and DNS traffic |
+| Syslog events are not processed | Verify file paths and timestamp formatting |
+| Authentication events are missing | Verify authentication logging |
+| Remote logs are missing | Check transport, firewall, and receiver configuration |
+| Mutual TLS fails | Verify certificates, identities, and CA trust |
+| Normalized events are missing | Check enabled inputs and validation errors |
+| Older events are missing | Generate new events after starting SecBridge |
+| Storage file is missing | Verify storage settings and write permissions |
 
-Useful diagnostic commands:
+Cached or encrypted DNS traffic may not produce
+the expected DNS records.
+
+### Diagnostic Commands
+
+Suricata:
 
 ```bash
 sudo systemctl status suricata
-sudo systemctl status rsyslog
-sudo /opt/zeek/bin/zeekctl status
-sudo ss -tulnp
-sudo ufw status verbose
+sudo journalctl -u suricata -n 50 --no-pager
 ```
 
-Only run commands for installed and configured services.
+Zeek:
 
-For more troubleshooting instructions, see
-[Getting Started](getting-started.html).
+```bash
+sudo /opt/zeek/bin/zeekctl status
+sudo /opt/zeek/bin/zeekctl diag
+```
+
+Rsyslog:
+
+```bash
+sudo systemctl status rsyslog
+sudo journalctl -u rsyslog -n 50 --no-pager
+sudo rsyslogd -N1
+```
+
+Only run commands for installed services.
+
+For remote Syslog troubleshooting, see [Scripts](scripts.html).
+For general troubleshooting, see [Getting Started](getting-started.html).
+
+## Security Considerations
+
+- Only collect logs and monitor networks with authorization.
+- Restrict access to raw and normalized security logs.
+- Avoid running SecBridge as root.
+- Prefer mutual TLS for remote Syslog forwarding.
+- Never publish sensitive logs, credentials, or private keys.
+
+OCSF validation verifies schema conformance, not the
+trustworthiness or confidentiality of source events.
 
 ## Current Limitations
 
-- Suricata supports flow, alert, and DNS events.
-- Zeek supports connection, DNS, and HTTP events.
-- Zeek logs must use JSON formatting.
-- Syslog requires supported text formatting.
+- Only the nine documented event mappings are supported.
 - Native NetFlow and IPFIX ingestion are not implemented.
+- Suricata and Zeek flow records are not native NetFlow records.
 - Generic JSON and CEF inputs are not implemented.
-- Dedicated LDAP, Active Directory, and cloud
-  authentication mappings are not implemented.
-- Previously recorded log entries are not automatically
-  replayed when SecBridge starts.
+- Dedicated DHCP, FTP, and NTP mappings are not implemented.
+- Dedicated LDAP, Active Directory, and cloud authentication
+  mappings are not implemented.
+- SecBridge does not decrypt encrypted network traffic.
+- Remote Syslog transport is handled by Rsyslog.
 
-Additional input sources and event mappings are
-planned for future development.
+For additional project limitations and planned improvements,
+see [Development](development.html).
