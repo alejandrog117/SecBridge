@@ -1,0 +1,99 @@
+
+<!DOCTYPE html>
+<html lang="{{ site.lang | default: 'en-US' }}">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="description" content="{{ site.description | escape }}">
+
+    <title>{{ page.title | escape }} | {{ site.title }}</title>
+
+    <link rel="stylesheet" href="{{ '/assets/css/style.css' | relative_url }}">
+</head>
+
+<body>
+
+    <!-- Website header -->
+    <header class="site-header">
+
+        <a class="brand" href="{{ '/' | relative_url }}">
+            <span class="brand-name">SecBridge</span>
+            <span class="brand-label">Documentation</span>
+        </a>
+
+        <a class="github-link"
+           href="https://github.com/{{ site.repository }}">
+            GitHub Repository
+        </a>
+
+    </header>
+
+    <!-- Documentation layout -->
+    <div class="site-container">
+
+        <!-- Navigation sidebar -->
+        <aside class="sidebar">
+
+            <nav aria-label="Documentation navigation">
+
+                <h2 class="sidebar-heading">Documentation</h2>
+
+                <ul class="nav-list">
+
+                    {% for item in site.navigation %}
+
+                    <li>
+                        <a href="{{ item.url | relative_url }}"
+                           {% if page.url == item.url or page.url == '/index.html' and item.url == '/' %}
+                           class="active" aria-current="page"
+                           {% endif %}>
+                            {{ item.title }}
+                        </a>
+                    </li>
+
+                    {% endfor %}
+
+                </ul>
+
+            </nav>
+
+            <div class="sidebar-info">
+                <p>OCSF 1.7.0</p>
+                <p>Python 3.14</p>
+            </div>
+
+        </aside>
+
+        <!-- Main documentation content -->
+        <main class="main-content" id="main-content">
+
+            <article class="documentation">
+
+                {{ content }}
+
+            </article>
+
+            <!-- Website footer -->
+            <footer class="site-footer">
+
+                <p>SecBridge | CSC 499 Senior Design</p>
+
+                <p>
+                    Modular Security Log Connector using OCSF
+                </p>
+
+                <a href="https://github.com/{{ site.repository }}">
+                    View Source Code
+                </a>
+
+            </footer>
+
+        </main>
+
+    </div>
+
+</body>
+
+</html>

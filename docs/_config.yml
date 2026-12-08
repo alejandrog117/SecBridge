@@ -1,0 +1,53 @@
+# SecBridge Documentation Website
+
+title: SecBridge
+description: Modular Security Log Connector using OCSF
+
+url: "https://alejandrog117.github.io"
+baseurl: "/SecBridge"
+
+repository: alejandrog117/SecBridge
+
+# Markdown configuration
+markdown: kramdown
+highlighter: rouge
+
+# Website settings
+lang: en-US
+encoding: UTF-8
+
+# Default page layout
+defaults:
+  - scope:
+      path: ""
+    values:
+      layout: default
+
+# Documentation navigation
+navigation:
+  - title: Overview
+    url: /
+
+  - title: Getting Started
+    url: /getting-started.html
+
+  - title: Architecture
+    url: /architecture.html
+
+  - title: Configuration
+    url: /configuration.html
+
+  - title: Inputs
+    url: /inputs.html
+
+  - title: Outputs
+    url: /outputs.html
+
+  - title: Scripts
+    url: /scripts.html
+
+  - title: Testing
+    url: /testing.html
+
+  - title: Development
+    url: /development.html

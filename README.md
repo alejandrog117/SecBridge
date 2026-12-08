@@ -1,36 +1,32 @@
+
 # SecBridge
 
-SecBridge is a modular security log connector that collects,
-normalizes, and forwards security events to different SIEMs
-using the Open Cybersecurity Schema Framework (OCSF).
-
-## Supported Inputs
-
-- Suricata
-- Zeek
-- Syslog
-
-## Supported Outputs
-
-- Splunk
-- Wazuh
-- Graylog
+SecBridge is a modular security log connector that collects
+security events, normalizes them using the Open Cybersecurity
+Schema Framework (OCSF), validates them, and forwards them
+to supported SIEM platforms.
 
 ## Features
 
-- OCSF 1.7.0 normalization and validation
-- Configurable inputs and outputs
-- Simultaneous forwarding to multiple SIEMs
-- Optional local JSONL storage
-- Encrypted Syslog forwarding using mTLS
-- Modular and expandable architecture
+- Suricata, Zeek, and Syslog input support.
+- OCSF 1.7.0 normalization and validation.
+- Local JSONL storage.
+- Splunk, Wazuh, and Graylog integration.
+- Remote Syslog collection over TCP and mutual TLS.
+- Modular and configurable architecture.
+- Automated testing and continuous integration.
 
 ## Documentation
 
-Detailed installation, configuration, usage, and testing
-instructions will be available on the SecBridge documentation
-website.
+For installation, configuration, supported integrations,
+testing, troubleshooting, and development instructions,
+visit the documentation website:
 
-## About
+[SecBridge Documentation](https://alejandrog117.github.io/SecBridge/)
 
-SecBridge was developed as a CSC 499 Senior Design project.
+## Project Status
+
+SecBridge is an academic project under active development.
+
+Developed as a CSC 499 Senior Design project.
+
