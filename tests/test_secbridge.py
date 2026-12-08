@@ -272,9 +272,54 @@ def test_main_entry_point(environment, monkeypatch):
         check
     )
 
+    monkeypatch.setattr(
+        sys, "argv", ["secbridge.py"]
+    )
+
     runpy.run_path(
         str(ROOT / "src" / "secbridge.py"),
         run_name="__main__"
     )
 
     check.assert_called_once()
+
+def test_custom_config(environment, monkeypatch, tmp_path):
+    """Load a custom configuration file."""
+
+    config_path = str(tmp_path / "custom.yaml")
+
+    loader = MagicMock(
+        return_value=environment["config"]
+    )
+
+    monkeypatch.setattr(
+        secbridge, "load_config", loader
+    )
+
+    secbridge.main(config_path)
+
+    loader.assert_called_once_with(config_path)
+
+    environment["output"].send.assert_called_once_with(
+        environment["normalized"]
+    )
+
+
+def test_cli_custom_config(monkeypatch, tmp_path):
+    """Pass the configuration argument to main."""
+
+    config_path = str(tmp_path / "custom.yaml")
+
+    main = MagicMock()
+
+    monkeypatch.setattr(secbridge, "main", main)
+
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["secbridge.py", "--config", config_path]
+    )
+
+    secbridge.cli()
+
+    main.assert_called_once_with(config_path)
