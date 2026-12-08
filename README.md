@@ -1,33 +1,36 @@
 # SecBridge
 
-**A Modular Security Log Connector Using OCSF**
+SecBridge is a modular security log connector that collects,
+normalizes, and forwards security events to different SIEMs
+using the Open Cybersecurity Schema Framework (OCSF).
 
-SecBridge is a Python-based cybersecurity project developed
-for CSC 499 Senior Design. It collects security logs, converts
-them into a common OCSF format, and sends them to supported
-SIEM platforms.
+## Supported Inputs
 
-The goal is to make it easier to connect different security
-log sources and SIEMs without needing separate connectors
-for each one.
+- Suricata
+- Zeek
+- Syslog
 
-## How It Works
+## Supported Outputs
 
-Security Log Sources → SecBridge → OCSF → Local Storage / SIEM
+- Splunk
+- Wazuh
+- Graylog
 
-- **Collect:** Read logs from supported sources.
-- **Normalize:** Convert logs into OCSF format.
-- **Store:** Optionally save normalized events locally.
-- **Forward:** Send normalized events to configured SIEMs.
+## Features
 
-## Current Features
+- OCSF 1.7.0 normalization and validation
+- Configurable inputs and outputs
+- Simultaneous forwarding to multiple SIEMs
+- Optional local JSONL storage
+- Encrypted Syslog forwarding using mTLS
+- Modular and expandable architecture
 
-- Suricata flow, alert, and DNS support
-- OCSF event normalization
-- Local JSONL data storage
-- Splunk forwarding through HEC
-- YAML configuration
-- Enable or disable local storage and SIEM forwarding
-- Automatic data directory creation
-- Graceful shutdown
-- Automated testing with pytest
+## Documentation
+
+Detailed installation, configuration, usage, and testing
+instructions will be available on the SecBridge documentation
+website.
+
+## About
+
+SecBridge was developed as a CSC 499 Senior Design project.
