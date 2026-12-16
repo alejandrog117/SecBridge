@@ -1,4 +1,3 @@
-
 ---
 title: Testing
 layout: default
@@ -15,8 +14,8 @@ validation, storage, and event forwarding.
 | Test Type | Purpose |
 | --- | --- |
 | Unit Testing | Verifies individual components |
-| OCSF Compliance | Verifies normalized events against the OCSF schema |
-| Code Coverage | Measures how much source code is exercised |
+| OCSF Compliance | Verifies schema conformance |
+| Code Coverage | Measures tested source code |
 | Integration Testing | Verifies SIEM delivery and indexing |
 | Continuous Integration | Automatically runs tests through GitHub Actions |
 
@@ -44,28 +43,50 @@ Run the complete automated test suite:
 python -m pytest -v
 ```
 
-The tests cover:
+The automated Python tests do not require
+live SIEM connections.
 
-- Configuration loading.
-- Input management and log reading.
-- Suricata, Zeek, and Syslog collection.
-- OCSF normalization and validation.
-- Local storage.
-- Splunk, Wazuh, and Graylog outputs.
-- Output management.
-- Main application behavior.
+### Test Modules
 
-Automated Python tests do not require live
-SIEM connections.
+| Test File | Component |
+| --- | --- |
+| `test_config.py` | Configuration loading |
+| `test_input_manager.py` | Input management |
+| `test_input_readers.py` | Input readers |
+| `test_log_reader.py` | Shared log reader |
+| `test_suricata.py` | Suricata processing |
+| `test_zeek.py` | Zeek processing |
+| `test_syslog.py` | Syslog processing |
+| `test_mapper_registry.py` | Mapper selection |
+| `test_ocsf_compliance.py` | OCSF compliance |
+| `test_validator.py` | OCSF validation |
+| `test_output_manager.py` | Output management |
+| `test_splunk.py` | Splunk output |
+| `test_wazuh.py` | Wazuh output |
+| `test_graylog.py` | Graylog output |
+| `test_secbridge.py` | Main application |
+| `test_remaining_coverage.py` | Additional coverage cases |
+
+All Python test modules are located in `tests/`.
+
+### Run an Individual Test Module
+
+For example, to test the Splunk output:
+
+```bash
+python -m pytest tests/test_splunk.py -v
+```
 
 ## OCSF Compliance
 
-SecBridge uses the official OCSF toolkit
-to validate events against OCSF 1.7.0.
+SecBridge validates normalized events against
+OCSF 1.7.0 using the official OCSF toolkit.
 
-Compliance tests are included in the automated
-Python test suite and are also performed
-by the OCSF setup script.
+Run the compliance tests independently:
+
+```bash
+python -m pytest tests/test_ocsf_compliance.py -v
+```
 
 | Input | Tested Event Types |
 | --- | --- |
@@ -73,51 +94,55 @@ by the OCSF setup script.
 | Zeek | Connection, DNS, HTTP |
 | Syslog | Authentication, Sudo, System |
 
-Events that fail runtime OCSF validation
-are not stored or forwarded.
+Compliance tests are also performed by the
+OCSF setup script.
+
+Events that fail runtime validation are not
+stored or forwarded.
 
 ## Code Coverage
 
 SecBridge uses pytest-cov to measure
 statement coverage.
 
-Run the complete test suite with coverage
-reporting:
+Run tests with coverage reporting:
 
 ```bash
 python -m pytest -v --cov=src --cov-report=term-missing
 ```
 
-Run the tests while enforcing the project's
-100% statement coverage requirement:
+Enforce the project's 100% statement coverage
+requirement:
 
 ```bash
 python -m pytest -v --cov=src --cov-report=term-missing --cov-fail-under=100
 ```
 
-The coverage report identifies tested source
-files, coverage percentages, and missing lines.
-
 The command fails if tests fail or the
 coverage requirement is not met.
 
+The report identifies source files, coverage
+percentages, and uncovered lines.
+
 ## Integration Testing
 
-Integration tests verify that SecBridge
-can normalize a synthetic Syslog event
-and deliver it to a configured SIEM.
+Integration tests verify that SecBridge can
+normalize a synthetic Syslog event and deliver
+it to a configured SIEM.
 
-Unlike automated Python tests, these tests
-require running destination platforms.
+Unlike automated Python tests, integration
+tests require running destination platforms.
 
-Complete the appropriate destination setup
-in [Outputs](outputs.html) before testing.
+Complete the appropriate SIEM configuration
+before running its integration test.
 
 ### Splunk
 
+Complete the [Splunk Integration](splunk.html)
+instructions.
+
 Requirements:
 
-- Running Splunk Enterprise instance.
 - Enabled HTTP Event Collector.
 - Valid HEC token and destination index.
 - Accessible management API.
@@ -129,21 +154,28 @@ Run:
 bash tests/integration/test_splunk.sh
 ```
 
-The script prompts for the HEC URL, management
-API URL, username, index, token, password,
-and certificate verification settings.
+The script prompts for:
+
+- HEC URL.
+- Management API URL.
+- Username and password.
+- Destination index.
+- HEC token.
+- Certificate verification settings.
 
 The test verifies that the normalized event
 is searchable in Splunk.
 
 ### Wazuh
 
+Complete the [Wazuh Integration](wazuh.html)
+instructions.
+
 Requirements:
 
-- Running Wazuh instance.
 - Configured JSONL log collector.
-- Enabled JSON archive logging and indexing.
-- Accessible Wazuh indexer API.
+- Enabled archive logging and indexing.
+- Accessible indexer API.
 - Authorized credentials.
 
 Run:
@@ -152,9 +184,12 @@ Run:
 bash tests/integration/test_wazuh.sh
 ```
 
-The script prompts for the indexer URL,
-username, password, monitored JSONL path,
-and certificate verification settings.
+The script prompts for:
+
+- Indexer URL.
+- Username and password.
+- Monitored JSONL file path.
+- Certificate verification settings.
 
 The test verifies that the normalized event
 is searchable in the Wazuh archives index.
@@ -164,10 +199,12 @@ Wazuh security alert.
 
 ### Graylog
 
+Complete the [Graylog Integration](graylog.html)
+instructions.
+
 Requirements:
 
-- Running Graylog instance.
-- Configured GELF UDP input.
+- Active GELF UDP input.
 - Accessible Graylog API.
 - Authorized credentials.
 
@@ -177,26 +214,15 @@ Run:
 bash tests/integration/test_graylog.sh
 ```
 
-The script prompts for the API URL,
-GELF destination address and port,
-username, password, and certificate
-verification settings when applicable.
+The script prompts for:
+
+- Graylog API URL.
+- GELF destination address and port.
+- Username and password.
+- Certificate verification settings when applicable.
 
 The test verifies that the normalized event
 is searchable in Graylog.
-
-### Integration Ports
-
-| Platform | Service | Default Port |
-| --- | --- | --- |
-| Splunk | HEC | 8088/TCP |
-| Splunk | Management API | 8089/TCP |
-| Wazuh | Indexer API | 9200/TCP |
-| Graylog | GELF Input | 12201/UDP |
-| Graylog | Web Interface and API | 9000/TCP |
-
-Use the configured ports if they differ
-from the defaults.
 
 ### Integration Test Process
 
@@ -210,8 +236,10 @@ Each integration test generally:
 6. Verifies expected OCSF fields.
 7. Cleans up temporary test resources.
 
-Successfully indexed test events may
-remain in the destination.
+Successfully indexed test events may remain
+in the destination.
+
+Use authorized test environments and credentials.
 
 ## Manual Live Testing
 
@@ -222,7 +250,7 @@ and outputs enabled:
 python src/secbridge.py
 ```
 
-Generate activity from another terminal.
+Generate activity from another terminal:
 
 | Activity | Command |
 | --- | --- |
@@ -237,8 +265,8 @@ and configured to observe the activity.
 
 Generate new events after starting SecBridge.
 
-If local storage is enabled, monitor
-normalized events:
+If local storage is enabled, monitor the
+configured JSONL file:
 
 ```bash
 tail -n 0 -F data/normalized.jsonl
@@ -247,17 +275,21 @@ tail -n 0 -F data/normalized.jsonl
 Verify that events also appear in enabled
 SIEM destinations.
 
-For additional event generation instructions,
-see [Inputs](inputs.html).
-
-For remote Syslog testing, see
-[Scripts](scripts.html).
+See [Inputs](inputs.html) for event generation
+instructions and [Scripts](scripts.html) for
+remote Syslog testing.
 
 ## Continuous Integration
 
 SecBridge uses GitHub Actions to automatically
-run tests on pushes and pull requests
-targeting the main and development branches.
+run tests on pushes and pull requests targeting
+the main and development branches.
+
+The workflow is located at:
+
+```text
+.github/workflows/tests.yml
+```
 
 The workflow:
 
@@ -273,6 +305,13 @@ destinations and authentication credentials.
 
 View results in
 [GitHub Actions](https://github.com/alejandrog117/SecBridge/actions).
+
+
+Coverage reports are generated in XML format and
+uploaded to Codecov on pushes.
+
+View coverage results in
+[Codecov](https://app.codecov.io/gh/alejandrog117/SecBridge).
 
 ## Verified Testing Results
 
@@ -291,6 +330,8 @@ SecBridge development.
 | Remote Syslog Mutual TLS | Passed |
 | GitHub Actions | Passed |
 
+Each SIEM integration was verified independently.
+
 These results represent a tested development
 milestone and may change as new features
 are introduced.
@@ -303,14 +344,14 @@ are introduced.
 | Missing OCSF toolkit | Run the OCSF setup script |
 | Compliance test fails | Review schema version and event fields |
 | Coverage requirement fails | Review uncovered source code |
-| Integration test times out | Check services, network, and firewall |
+| Integration test times out | Check destination services and connectivity |
 | Authentication fails | Verify credentials and permissions |
 | Certificate verification fails | Check certificate trust and hostname |
 | Event is not found | Check index, time range, and configuration |
 | GitHub Actions fails | Review workflow logs |
 
-For additional troubleshooting, see
-[Getting Started](getting-started.html).
+For destination-specific troubleshooting,
+see [Outputs](outputs.html).
 
 ## Testing Limitations
 
@@ -322,8 +363,16 @@ For additional troubleshooting, see
   platforms has not been verified together.
 - Complete statement coverage does not guarantee
   functional correctness or security.
-- Large-scale performance and load testing
+- Production-scale performance and load testing
   have not been completed.
 
 See [Development](development.html) for
 planned improvements.
+
+## Related Documentation
+
+- [Getting Started](getting-started.html)
+- [Architecture](architecture.html)
+- [Inputs](inputs.html)
+- [Outputs](outputs.html)
+- [Development](development.html)

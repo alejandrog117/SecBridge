@@ -43,6 +43,15 @@ navigation:
   - title: Outputs
     url: /outputs.html
 
+  - title: Splunk
+    url: /splunk.html
+
+  - title: Wazuh
+    url: /wazuh.html
+
+  - title: Graylog
+    url: /graylog.html
+
   - title: Scripts
     url: /scripts.html
 

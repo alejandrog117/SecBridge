@@ -1,4 +1,3 @@
-
 ---
 title: Architecture
 layout: default
@@ -10,23 +9,16 @@ SecBridge uses a modular architecture that separates
 log collection, normalization, validation, storage,
 and event forwarding.
 
-This design allows new inputs and outputs to be added
-without redesigning the entire connector.
-
-Each layer has a specific responsibility, making
-the application easier to maintain, test, and extend.
+This separation allows new inputs and outputs to be
+added without redesigning the entire connector.
 
 ## Design Principles
 
-SecBridge is designed around the following principles:
-
-- Modularity.
-- Separation of responsibilities.
-- Standardized security event formatting.
+- Modular and extensible components.
 - Configuration-driven operation.
-- Independent input and output integrations.
+- Standardized security event formatting.
 - Validation before storage or forwarding.
-- Extensibility for future security tools and SIEM platforms.
+- Independent input and output integrations.
 
 ## Data Flow
 
@@ -37,57 +29,96 @@ Suricata       Zeek       Syslog
                  |
            Input Manager
                  |
-           Event Queue
+            Event Queue
                  |
            Mapper Registry
                  |
-        OCSF Normalization
+         OCSF Normalization
                  |
-          OCSF Validation
+           OCSF Validation
                  |
-         Validation Passed?
+          Validation Passed?
             /          \
           No            Yes
           |              |
      Skip Event    Valid OCSF Event
                          |
-          +--------------+--------------+--------------+
-          |              |              |              |
-     Local Storage     Splunk         Wazuh         Graylog
+                  Local Storage
+                    (Optional)
+                         |
+                   Output Manager
+                         |
+              +----------+----------+
+              |          |          |
+           Splunk      Wazuh     Graylog
 ```
 
 Only events that pass OCSF validation are stored
 or forwarded to enabled destinations.
 
+Local storage is optional and is not required
+for SIEM forwarding.
+
 ## Core Components
 
-| Component | Location | Purpose |
+| Component | Location | Responsibility |
 | --- | --- | --- |
-| Main Application | `src/secbridge.py` | Controls the connector and event processing |
-| Configuration Loader | `src/config_loader.py` | Loads YAML configuration settings |
-| Inputs | `src/inputs/` | Collects security logs |
-| OCSF | `src/ocsf/` | Normalizes and validates events |
-| Outputs | `src/outputs/` | Forwards normalized events |
-| Configuration | `config/` | Stores connector settings |
-| OCSF Resources | `ocsf/` | Contains downloaded schema and validation toolkit resources |
-| Scripts | `scripts/` | Provides setup and configuration utilities |
-| Tests | `tests/` | Verifies connector functionality |
-| Data | `data/` | Stores normalized events locally |
-| Documentation | `docs/` | Contains project documentation |
+| Main Application | `src/secbridge.py` | Coordinates event processing |
+| Configuration Loader | `src/config_loader.py` | Loads YAML configuration |
+| Input Manager | `src/inputs/manager.py` | Coordinates enabled inputs |
+| Log Reader | `src/inputs/log_reader.py` | Monitors log files |
+| Input Modules | `src/inputs/` | Reads and interprets raw logs |
+| Mapper Registry | `src/ocsf/mappers/registry.py` | Selects mapping functions |
+| OCSF Mappers | `src/ocsf/mappers/` | Normalizes raw events |
+| OCSF Validator | `src/ocsf/validator.py` | Validates normalized events |
+| Output Manager | `src/outputs/manager.py` | Coordinates enabled outputs |
+| Output Modules | `src/outputs/` | Handles destination-specific forwarding |
+
+## Source Directory Structure
+
+```text
+src/
+├── secbridge.py
+├── config_loader.py
+├── inputs/
+│   ├── manager.py
+│   ├── log_reader.py
+│   ├── suricata.py
+│   ├── zeek.py
+│   └── syslog.py
+├── ocsf/
+│   ├── validator.py
+│   └── mappers/
+│       ├── registry.py
+│       ├── suricata/
+│       │   ├── alert.py
+│       │   ├── dns.py
+│       │   └── flow.py
+│       ├── zeek/
+│       │   ├── conn.py
+│       │   ├── dns.py
+│       │   └── http.py
+│       └── syslog/
+│           ├── authentication.py
+│           ├── sudo.py
+│           └── system.py
+└── outputs/
+    ├── manager.py
+    ├── splunk.py
+    ├── wazuh.py
+    └── graylog.py
+```
 
 ## Application Lifecycle
 
-The main application coordinates the different
-components throughout the connector's lifecycle.
-
 ### Startup
 
-When SecBridge starts, it performs the following tasks:
+When SecBridge starts, it:
 
-1. Loads the selected configuration file.
+1. Loads the selected YAML configuration.
 2. Checks required OCSF resources.
 3. Prepares local storage if enabled.
-4. Initializes enabled output destinations.
+4. Initializes enabled outputs.
 5. Starts the input manager.
 6. Begins processing incoming events.
 
@@ -97,48 +128,33 @@ For each incoming event, SecBridge:
 
 1. Retrieves the event from the shared queue.
 2. Identifies the input source and event type.
-3. Selects the appropriate mapping function.
-4. Converts the event into OCSF format.
+3. Selects the appropriate OCSF mapper.
+4. Normalizes the event.
 5. Validates the normalized event.
-6. Stores the event locally if enabled.
+6. Writes the event to local storage if enabled.
 7. Forwards the event to enabled outputs.
 
-Unsupported events or events that fail validation
-are not forwarded.
+Unsupported events and events that fail validation
+are skipped.
 
 ### Shutdown
 
-When the user presses Ctrl+C, SecBridge initiates
-its shutdown process.
+When the user presses Ctrl+C, the input manager
+signals its worker threads to stop and attempts
+to join them before exiting.
 
-The input manager signals its worker threads to stop
-and attempts to join them before exiting.
-
-Events remaining in memory are not guaranteed to
-be processed before shutdown.
+Events remaining in memory are not guaranteed
+to be processed before shutdown.
 
 ## Input Layer
 
-The input layer collects raw security logs from
-enabled sources.
-
-Supported inputs include:
-
-- Suricata.
-- Zeek.
-- Syslog.
-
-Each input is responsible for reading and interpreting
-its supported source format before passing events
-to the normalization layer.
+The input layer collects security logs from
+Suricata, Zeek, and Syslog.
 
 ### Input Manager
 
-The input manager coordinates enabled log sources.
-
 Separate worker threads monitor configured sources
-or log files, allowing multiple inputs to be
-collected concurrently.
+or log files concurrently.
 
 Incoming events are placed into a shared,
 thread-safe queue.
@@ -153,66 +169,56 @@ Syslog Worker ------+           |
                          Main Application
 ```
 
-This separates log collection from event
-normalization and forwarding.
+This separates log collection from normalization,
+validation, and forwarding.
 
 ### Event Queue
 
-SecBridge uses an in-memory queue with a maximum
-capacity of 1,000 events.
+| Property | Implementation |
+| --- | --- |
+| Queue type | Thread-safe, in-memory queue |
+| Maximum capacity | 1,000 events |
+| Input collection | Concurrent |
+| Event processing | Sequential |
+| Persistent storage | Not implemented |
 
-The queue temporarily holds incoming events
-until the main application processes them.
-
-A bounded queue limits the number of events
+The bounded queue limits the number of events
 waiting in memory.
 
-However, the queue is not persistent.
-
-Events remaining in the queue may be lost
-if the application or system unexpectedly stops.
+Events remaining in the queue may be lost if
+SecBridge or the system unexpectedly stops.
 
 ### Log Reader
 
-The shared log reader monitors files for new entries.
-
-Its responsibilities include:
+The shared log reader is responsible for:
 
 - Reading newly appended log entries.
 - Handling log rotation.
 - Detecting file truncation.
 - Waiting for complete log lines.
-- Monitoring files for additional activity.
+- Monitoring files for new activity.
 
-Existing log files are initially read from the end
-rather than replaying previously recorded events.
+Existing log files are initially read from the end.
 
-This allows SecBridge to focus on newly generated
-security events.
+SecBridge does not automatically replay historical
+events from existing input files.
 
-Malformed or unsupported entries are skipped
-during input processing.
+Malformed and unsupported entries are skipped.
 
-For setup instructions, see [Inputs](inputs.html).
+See [Inputs](inputs.html) for supported sources
+and configuration instructions.
 
 ## OCSF Normalization
 
-The Open Cybersecurity Schema Framework (OCSF)
-provides a standardized structure for cybersecurity
-events.
-
-SecBridge uses dedicated mapping functions to convert
-supported raw events into OCSF 1.7.0.
-
-Normalization allows events from different security
-tools to use a common structure before being
-stored or forwarded.
+SecBridge uses the Open Cybersecurity Schema
+Framework (OCSF) to convert supported security
+events into a standardized format.
 
 ### Mapper Registry
 
-The mapper registry connects supported input
-sources and event types to their corresponding
-mapping functions.
+The mapper registry associates input sources and
+event types with their corresponding mapping
+functions.
 
 ```text
 Raw Event
@@ -226,465 +232,245 @@ Mapping Function
 Normalized OCSF Event
 ```
 
-For example, a Suricata flow event is processed
-by the Suricata flow mapping function, while
-a Zeek DNS event is processed by the Zeek
-DNS mapping function.
+SecBridge currently supports nine event mappings
+across Suricata, Zeek, and Syslog.
 
 New mappings can be introduced by implementing
-the required mapping function and registering
-it with the mapper registry.
+a mapping function and registering it with
+the mapper registry.
 
-### Supported Event Mappings
+See [Inputs](inputs.html) for the complete list
+of supported event mappings.
 
-| Input | Event Type | OCSF Class | Class UID |
-| --- | --- | --- | --- |
-| Suricata | Flow | Network Activity | 4001 |
-| Suricata | Alert | Detection Finding | 2004 |
-| Suricata | DNS | DNS Activity | 4003 |
-| Zeek | Connection | Network Activity | 4001 |
-| Zeek | DNS | DNS Activity | 4003 |
-| Zeek | HTTP | HTTP Activity | 4002 |
-| Syslog | Authentication | Authentication | 3002 |
-| Syslog | Sudo | Base Event | 0 |
-| Syslog | System | Base Event | 0 |
-
-SecBridge currently supports nine event mappings
-across three security log sources.
-
-### Standardized Event Fields
-
-Normalized events contain standardized fields
-such as:
+### Standardized Fields
 
 | Field | Purpose |
 | --- | --- |
 | `time` | Event timestamp |
-| `category_uid` | OCSF event category identifier |
-| `class_uid` | OCSF event class identifier |
-| `activity_id` | Activity associated with the event |
-| `type_uid` | Identifier representing the event class and activity |
+| `category_uid` | Event category identifier |
+| `class_uid` | Event class identifier |
+| `activity_id` | Activity identifier |
+| `type_uid` | Event type identifier |
 | `severity_id` | Event severity |
 | `metadata` | Product and OCSF version information |
 
-Depending on the event type, additional fields
-may include:
-
-- Source and destination IP addresses.
-- Source and destination ports.
-- Network protocol information.
-- DNS queries and responses.
-- HTTP requests and responses.
-- Authentication status.
-- User information.
-- Detection finding information.
-- Original log data.
-
-The available fields depend on the information
-provided by the original security log.
-
-### Base Event Mappings
+Additional fields depend on the event type and
+information available in the original log.
 
 Syslog sudo and general system events currently
 use the OCSF Base Event class.
 
-These mappings provide basic normalization
-while preserving relevant original event information.
-
-More specialized OCSF mappings may be introduced
-as Syslog support expands.
-
 ## OCSF Validation
 
-After normalization, SecBridge validates each event
-using the official OCSF toolkit.
+SecBridge validates normalized events using
+the official OCSF toolkit.
 
 | Component | Version |
 | --- | --- |
 | OCSF Schema | 1.7.0 |
 | OCSF Toolkit | 0.9.0 |
 
-### OCSF Resources
-
-The automated setup script downloads and prepares
-the required OCSF resources.
-
-The compiled schema is located at:
-
-```text
-ocsf/ocsf-schema-1.7.0.json
-```
-
-The Linux AMD64 validation toolkit is located at:
-
-```text
-ocsf/toolkit/ocsf-toolkit_v0.9.0_linux_amd64/ocsf-toolkit
-```
-
-These resources are prepared by:
-
-```bash
-bash scripts/setup_ocsf.sh
-```
-
 ### Validation Process
 
-The Python validator communicates with the OCSF
-toolkit through a subprocess.
-
-The normalized event is serialized as JSON
-and passed to the toolkit through standard input.
-
 ```text
-Normalized Event
-       |
-Python Validator
-       |
-JSON Standard Input
-       |
+Normalized OCSF Event
+          |
+    Python Validator
+          |
+    JSON Standard Input
+          |
 OCSF Toolkit + Compiled Schema
-       |
-Validation Result
-       |
- Pass or Fail
+          |
+    Validation Result
+          |
+      Pass or Fail
 ```
 
-The toolkit checks whether the normalized event
-conforms to the compiled OCSF schema.
+The Python validator communicates with the toolkit
+through a subprocess.
 
-Validation is currently performed individually
-for each event.
+Validation is performed individually for each event.
+A timeout prevents the subprocess from waiting
+indefinitely.
 
-A timeout is used to prevent a validation
-subprocess from waiting indefinitely.
+If validation succeeds, the event continues
+to enabled storage and output destinations.
 
-### Validation Results
-
-If validation succeeds:
-
-- The event continues to local storage if enabled.
-- The event is forwarded to enabled outputs.
-
-If validation fails:
-
-- The event is skipped.
-- The event is not stored as a validated event.
-- The event is not forwarded to SIEM destinations.
-
-If the validator encounters an error or timeout,
-the event does not continue through the pipeline.
+If validation fails or encounters an error,
+the event is skipped.
 
 OCSF validation confirms schema conformance.
-It does not guarantee that every value accurately
-represents the original security activity.
+It does not guarantee the accuracy of every
+value in the normalized event.
+
+The required schema and toolkit resources are
+prepared by `scripts/setup_ocsf.sh`.
+
+See [Scripts](scripts.html) for setup instructions.
 
 ## Local Storage
 
-SecBridge can optionally store validated events
-in a local JSONL file.
+SecBridge optionally appends validated events
+to a JSONL file.
 
-JSONL stores one JSON object per line, allowing
-events to be appended and processed individually.
-
-The default storage location is:
+The example configuration uses:
 
 ```text
 data/normalized.jsonl
 ```
 
-Validated events are appended to the configured
-file rather than replacing previously stored events.
+Each line contains one normalized JSON event.
 
-When creating a new storage file, SecBridge uses
-restrictive file permissions to limit access.
+Local storage operates independently of SIEM outputs.
+SecBridge can store events, forward events, or
+perform both operations simultaneously.
 
-Existing files and directories must also have
-appropriate permissions.
+Stored events are not automatically replayed
+when an output is enabled.
 
-Local storage can be enabled or disabled through
-the configuration file.
+Local storage is not a persistent delivery queue.
 
-```yaml
-storage:
-  enabled: true
-  path: data/normalized.jsonl
-```
-
-Local storage operates independently of the
-configured SIEM outputs.
-
-SecBridge can:
-
-- Store events locally without forwarding them.
-- Forward events without storing them locally.
-- Store and forward events simultaneously.
-
-Automatic log retention and storage rotation
-are not currently implemented.
+See [Configuration](configuration.html) and
+[Outputs](outputs.html) for storage settings.
 
 ## Output Layer
 
-The output layer forwards validated OCSF events
-to enabled destinations.
+The output manager coordinates enabled destinations
+and passes each validated event to their respective
+output handlers.
 
-### Output Manager
+| Destination | Transport |
+| --- | --- |
+| Splunk | HTTP Event Collector |
+| Wazuh | JSONL file monitored by a log collector |
+| Graylog | GELF over UDP |
 
-The output manager handles destination initialization
-and event forwarding.
-
-Multiple outputs can be enabled at the same time.
-
-Each validated event is passed sequentially
-to the enabled output integrations.
-
-```text
-Validated OCSF Event
-          |
-    Output Manager
-          |
-          +----> Splunk
-          |
-          +----> Wazuh
-          |
-          +----> Graylog
-```
-
-Each integration is responsible for converting
-the normalized event into the transport format
-required by its destination.
+Each handler converts the normalized event into
+the format required by its destination.
 
 The underlying OCSF event remains the common
 security event format.
 
-### Supported Output Methods
+### Output Routing
 
-| Destination | Method | Description |
-| --- | --- | --- |
-| Splunk | HTTP Event Collector (HEC) | Sends OCSF events using HTTP requests |
-| Wazuh | JSONL file | Writes events to a file monitored by a Wazuh log collector |
-| Graylog | GELF over UDP | Sends OCSF events inside GELF messages |
+- Multiple outputs can be enabled simultaneously.
+- Each validated event is passed to all enabled outputs.
+- Outputs are processed sequentially in configuration order.
+- Destination-specific event filtering is not implemented.
+- Configurable output priorities are not implemented.
 
-### Splunk Integration
+If an output encounters an error, the output
+manager attempts the remaining destinations.
 
-The Splunk output wraps the normalized OCSF
-event inside an HEC-compatible JSON payload.
+Slow destinations may reduce overall processing
+throughput.
 
-Authentication is performed using an HEC token
-provided through an environment variable.
+Successful forwarding does not guarantee that
+the receiving SIEM has indexed the event.
 
-Certificate verification can be configured
-and is enabled by default.
+For destination-specific setup instructions:
 
-### Wazuh Integration
-
-The Wazuh output writes normalized OCSF events
-to a separate JSONL file.
-
-A configured Wazuh agent or manager log collector
-monitors this file and collects newly appended events.
-
-SecBridge does not communicate directly with
-the Wazuh indexer during normal event forwarding.
-
-### Graylog Integration
-
-The Graylog output wraps normalized OCSF events
-inside GELF messages and sends them over UDP.
-
-The integration supports configurable compression
-and message chunking.
-
-UDP does not provide delivery confirmation,
-and the current Graylog transport is not encrypted.
-
-### Output Error Handling
-
-Each output integration is handled independently.
-
-If one destination encounters an error, the
-output manager attempts to continue forwarding
-to the remaining destinations.
-
-Automatic retries and persistent delivery queues
-are not currently implemented.
-
-Successful forwarding does not necessarily
-guarantee that an event has been indexed
-by the receiving SIEM.
-
-For setup instructions, see [Outputs](outputs.html).
+- [Splunk](splunk.html)
+- [Wazuh](wazuh.html)
+- [Graylog](graylog.html)
 
 ## Configuration
 
-SecBridge uses a YAML configuration file to control:
-
-- Enabled inputs.
-- Input log locations.
-- Local storage settings.
-- Enabled outputs.
-- Destination connection settings.
-- Certificate verification settings.
-- Environment variable names for credentials.
+The configuration loader controls enabled inputs,
+log paths, local storage, and output settings.
 
 This allows users to modify supported integrations
-without changing the Python source code.
+without changing Python source code.
 
-### Configuration Selection
+Configuration changes require restarting SecBridge.
 
-The example configuration is located at:
-
-```text
-config/config.example.yaml
-```
-
-The local configuration is normally located at:
-
-```text
-config/config.yaml
-```
-
-SecBridge uses the local configuration when
-available and otherwise falls back to the
-example configuration.
-
-A specific configuration file can also be
-provided using the command-line argument:
-
-```bash
-python src/secbridge.py --config config/config.yaml
-```
-
-### Path Resolution
-
-Relative paths in the configuration are resolved
-relative to the SecBridge project directory.
-
-Absolute paths can also be used for log sources
-and output locations outside the project.
-
-### Credentials
-
-Sensitive credentials, such as the Splunk HEC
-token, are provided through environment variables
-rather than being stored directly in the YAML
-configuration file.
-
-For more information, see
-[Configuration](configuration.html).
+See [Configuration](configuration.html) for
+supported fields, defaults, and examples.
 
 ## Remote Syslog Architecture
 
-SecBridge supports collecting remote Syslog
-events through an Rsyslog receiver.
-
-Remote machines forward their logs to the
-receiver using standard TCP or mutual TLS.
+Remote machines can forward Syslog messages
+to an Rsyslog receiver.
 
 ```text
-Remote Linux Machine
-        |
-   Rsyslog Sender
-        |
-    TCP or mTLS
-        |
-  Rsyslog Receiver
-        |
+Remote Machine
+      |
+Rsyslog Sender
+      |
+ TCP or mTLS
+      |
+Rsyslog Receiver
+      |
 /var/log/secbridge/remote.log
-        |
-   SecBridge Syslog Input
-        |
-   OCSF Normalization
-        |
-    OCSF Validation
-        |
-   Enabled Destinations
+      |
+SecBridge Syslog Input
+      |
+Normal Event Processing
 ```
 
-Rsyslog handles the network communication
-and writes received events to a local log file.
+Rsyslog handles network communication and writes
+received messages to a local file.
 
-SecBridge monitors the resulting file through
-its existing Syslog input.
+SecBridge monitors that file through its existing
+Syslog input.
 
-This separates network transport from
-event normalization and forwarding.
+| Transport | Default Port |
+| --- | --- |
+| TCP | 5514 |
+| Mutual TLS | 6514 |
 
-### Transport Methods
+Mutual TLS provides encryption and mutual
+certificate-based authentication.
 
-| Transport | Default Port | Description |
-| --- | --- | --- |
-| TCP | 5514 | Standard remote Syslog forwarding |
-| Mutual TLS | 6514 | Encrypted and mutually authenticated forwarding |
-
-Mutual TLS uses certificates to authenticate
-both the sender and receiver.
-
-For setup and certificate enrollment instructions,
-see [Scripts](scripts.html).
+See [Scripts](scripts.html) for receiver,
+sender, and certificate enrollment instructions.
 
 ## Error Handling
 
-SecBridge includes error handling at different
-stages of the event processing pipeline.
-
 | Failure | Behavior |
 | --- | --- |
-| Malformed input | Invalid entries are skipped |
-| Unsupported event type | Event is not normalized |
+| Malformed input | Entry is skipped |
+| Unsupported event | Event is skipped |
 | Mapping error | Affected event is skipped |
-| OCSF validation failure | Event is not stored or forwarded |
+| Validation failure | Event is not stored or forwarded |
 | Validation timeout | Event is not stored or forwarded |
 | Local storage error | Error is reported and forwarding can continue |
 | Output error | Remaining outputs are attempted |
+| Missing required resources | Application startup is prevented |
 
-These mechanisms help prevent individual event
-processing failures from unnecessarily interrupting
-the entire connector.
-
-However, startup errors, missing required resources,
-or unexpected application failures may prevent
-SecBridge from running.
+Unexpected application failures may still
+interrupt connector operation.
 
 ## Security Considerations
 
-The current architecture includes several
-security-related mechanisms:
+The current architecture includes:
 
 - OCSF validation before storage and forwarding.
-- Environment variables for Splunk HEC credentials.
-- Restrictive permissions when creating event files.
-- Configurable certificate verification.
-- Mutual TLS support for remote Syslog collection.
+- Environment variables for Splunk credentials.
+- Restrictive permissions for event files.
+- Configurable Splunk certificate verification.
+- Mutual TLS support for remote Syslog.
 - Support for running without root privileges.
 
-These mechanisms provide a foundation for
-security-conscious operation.
-
-They do not represent a complete security
-hardening implementation.
-
-Additional security improvements are planned
-for future development.
+These mechanisms do not represent a complete
+security hardening implementation.
 
 ## Current Limitations
 
-- OCSF validation is performed individually for each event.
-- Each validation requires a toolkit subprocess.
-- Only supported input formats and event types are processed.
-- Existing log files are initially read from the end.
+- Validation requires an individual toolkit subprocess
+  for each event.
 - Event queues are stored in memory.
-- Persistent event queues are not implemented.
+- Persistent delivery queues are not implemented.
 - Automatic delivery retries are not implemented.
-- Output forwarding is performed sequentially.
-- Slow output destinations may reduce processing throughput.
-- Automatic local storage retention is not implemented.
-- Successful forwarding does not guarantee SIEM indexing.
-- Graylog forwarding uses unencrypted UDP without delivery confirmation.
+- Output forwarding is sequential.
+- Destination-specific filtering is not implemented.
+- Automatic storage retention and rotation are not implemented.
+- Graylog uses unencrypted UDP without delivery confirmation.
 - Windows and macOS support has not been verified.
 - Production-scale performance has not been established.
 
-For planned improvements, see
-[Development](development.html).
+See [Development](development.html) for planned
+improvements.
 
 ## Additional Resources
 
