@@ -30,3 +30,9 @@ SecBridge is an academic project under active development.
 
 Developed as a CSC 499 Senior Design project.
 
+## License
+
+SecBridge is licensed under the [MIT License](LICENSE).
+
+For information about third-party software and its licenses,
+see [Third-Party Licenses](THIRD_PARTY_LICENSES.md).
