@@ -40,6 +40,9 @@ navigation:
   - title: Inputs
     url: /inputs.html
 
+  - title: Routing
+    url: /routing.html
+
   - title: Outputs
     url: /outputs.html
 

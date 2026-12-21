@@ -5,374 +5,251 @@ layout: default
 
 # Testing
 
-SecBridge includes automated and integration tests
-to verify log collection, OCSF normalization,
-validation, storage, and event forwarding.
-
-## Testing Overview
-
-| Test Type | Purpose |
-| --- | --- |
-| Unit Testing | Verifies individual components |
-| OCSF Compliance | Verifies schema conformance |
-| Code Coverage | Measures tested source code |
-| Integration Testing | Verifies SIEM delivery and indexing |
-| Continuous Integration | Automatically runs tests through GitHub Actions |
+SecBridge includes automated Python tests, OCSF
+compliance checks, routing integration tests,
+and live SIEM integration tests.
 
 ## Prerequisites
 
-Complete the installation instructions in
-[Getting Started](getting-started.html).
-
-Activate the virtual environment:
+Complete the [Getting Started](getting-started.html)
+instructions and activate the virtual environment.
 
 ```bash
 source .venv/bin/activate
 ```
 
-Run all testing commands from the SecBridge
-project directory.
+Run all commands from the SecBridge project root.
 
 ## Automated Testing
 
-SecBridge uses pytest to test its Python components.
-
-Run the complete automated test suite:
+Run the complete Python test suite.
 
 ```bash
-python -m pytest -v
+python -m pytest tests/ -v
 ```
 
-The automated Python tests do not require
-live SIEM connections.
+The automated tests cover the following components.
 
-### Test Modules
-
-| Test File | Component |
+| Component | Test Coverage |
 | --- | --- |
-| `test_config.py` | Configuration loading |
-| `test_input_manager.py` | Input management |
-| `test_input_readers.py` | Input readers |
-| `test_log_reader.py` | Shared log reader |
-| `test_suricata.py` | Suricata processing |
-| `test_zeek.py` | Zeek processing |
-| `test_syslog.py` | Syslog processing |
-| `test_mapper_registry.py` | Mapper selection |
-| `test_ocsf_compliance.py` | OCSF compliance |
-| `test_validator.py` | OCSF validation |
-| `test_output_manager.py` | Output management |
-| `test_splunk.py` | Splunk output |
-| `test_wazuh.py` | Wazuh output |
-| `test_graylog.py` | Graylog output |
-| `test_secbridge.py` | Main application |
-| `test_remaining_coverage.py` | Additional coverage cases |
+| Configuration | Loading, required sections, invalid settings |
+| Input Readers | Log parsing and event classification |
+| Input Manager | Concurrent collection and worker management |
+| Log Reader | Rotation, truncation, and incomplete lines |
+| OCSF Mappers | Event normalization |
+| OCSF Validator | Schema validation and error handling |
+| Routing Filters | Source, event type, and regex matching |
+| Routing Rules | Rule validation and destination selection |
+| Routing Manager | Overlapping rules and default behavior |
+| Output Manager | Selective forwarding and failure isolation |
+| SIEM Handlers | Splunk, Wazuh, and Graylog output behavior |
+| Main Application | Startup, processing, storage, and shutdown |
 
-All Python test modules are located in `tests/`.
-
-### Run an Individual Test Module
-
-For example, to test the Splunk output:
+Run an individual test module.
 
 ```bash
-python -m pytest tests/test_splunk.py -v
+python -m pytest tests/test_output_manager.py -v
 ```
 
 ## OCSF Compliance
 
-SecBridge validates normalized events against
-OCSF 1.7.0 using the official OCSF toolkit.
-
-Run the compliance tests independently:
+SecBridge validates normalized events against the
+compiled OCSF 1.7.0 schema using the official toolkit.
 
 ```bash
 python -m pytest tests/test_ocsf_compliance.py -v
 ```
 
-| Input | Tested Event Types |
+Compliance tests cover supported Suricata, Zeek,
+and Syslog event mappings.
+
+## Routing Tests
+
+Run all routing-specific Python tests.
+
+```bash
+python -m pytest tests/test_routing_*.py -v
+```
+
+| Test Module | Purpose |
 | --- | --- |
-| Suricata | Flow, Alert, DNS |
-| Zeek | Connection, DNS, HTTP |
-| Syslog | Authentication, Sudo, System |
+| `test_routing_filters.py` | Individual and combined filters |
+| `test_routing_rules.py` | Rule configuration and validation |
+| `test_routing_manager.py` | Routing decisions and storage behavior |
 
-Compliance tests are also performed by the
-OCSF setup script.
-
-Events that fail runtime validation are not
-stored or forwarded.
+Additional routing tests are included in the
+configuration, output manager, and application
+test modules.
 
 ## Code Coverage
 
-SecBridge uses pytest-cov to measure
-statement coverage.
-
-Run tests with coverage reporting:
+Generate a statement coverage report.
 
 ```bash
-python -m pytest -v --cov=src --cov-report=term-missing
+python -m pytest tests/ -q --cov=src --cov-report=term-missing
 ```
 
-Enforce the project's 100% statement coverage
-requirement:
+Enforce the project's 100% statement coverage requirement.
 
 ```bash
-python -m pytest -v --cov=src --cov-report=term-missing --cov-fail-under=100
+python -m pytest tests/ -q --cov=src --cov-report=term-missing --cov-fail-under=100
 ```
 
-The command fails if tests fail or the
-coverage requirement is not met.
-
-The report identifies source files, coverage
-percentages, and uncovered lines.
+Statement coverage identifies executed source lines.
+Integration testing is used separately to verify
+behavior across components and external services.
 
 ## Integration Testing
 
-Integration tests verify that SecBridge can
-normalize a synthetic Syslog event and deliver
-it to a configured SIEM.
+Integration scripts are located in `tests/integration/`.
 
-Unlike automated Python tests, integration
-tests require running destination platforms.
+### Simulated Routing Tests
 
-Complete the appropriate SIEM configuration
-before running its integration test.
+These tests use synthetic events and isolated
+SIEM output handlers.
 
-### Splunk
+Running SIEM installations and credentials are
+not required.
 
-Complete the [Splunk Integration](splunk.html)
-instructions.
+| Script | Purpose | Scenarios |
+| --- | --- | --- |
+| `test_routing.sh` | Routing rules and storage decisions | 8 |
+| `test_multisource_routing.sh` | All supported input sources and event types | 10 |
 
-Requirements:
+```bash
+bash tests/integration/test_routing.sh
+```
 
-- Enabled HTTP Event Collector.
-- Valid HEC token and destination index.
-- Accessible management API.
-- Authorized credentials.
+```bash
+bash tests/integration/test_multisource_routing.sh
+```
 
-Run:
+The scenarios cover destination selection,
+conditional storage, overlapping rules, duplicate
+prevention, and default routing behavior.
+
+### Live SIEM Integration Tests
+
+Live integration tests require configured SIEM
+destinations and any necessary credentials.
+
+| Script | Requirements |
+| --- | --- |
+| `test_splunk.sh` | HEC token and Splunk management API |
+| `test_wazuh.sh` | Monitored JSONL file and archive indexing |
+| `test_graylog.sh` | GELF UDP input and Graylog API |
+| `test_live_splunk_routing.sh` | Splunk HEC and token |
+
+Run the corresponding integration script.
 
 ```bash
 bash tests/integration/test_splunk.sh
-```
-
-The script prompts for:
-
-- HEC URL.
-- Management API URL.
-- Username and password.
-- Destination index.
-- HEC token.
-- Certificate verification settings.
-
-The test verifies that the normalized event
-is searchable in Splunk.
-
-### Wazuh
-
-Complete the [Wazuh Integration](wazuh.html)
-instructions.
-
-Requirements:
-
-- Configured JSONL log collector.
-- Enabled archive logging and indexing.
-- Accessible indexer API.
-- Authorized credentials.
-
-Run:
-
-```bash
 bash tests/integration/test_wazuh.sh
-```
-
-The script prompts for:
-
-- Indexer URL.
-- Username and password.
-- Monitored JSONL file path.
-- Certificate verification settings.
-
-The test verifies that the normalized event
-is searchable in the Wazuh archives index.
-
-The event does not need to generate a
-Wazuh security alert.
-
-### Graylog
-
-Complete the [Graylog Integration](graylog.html)
-instructions.
-
-Requirements:
-
-- Active GELF UDP input.
-- Accessible Graylog API.
-- Authorized credentials.
-
-Run:
-
-```bash
 bash tests/integration/test_graylog.sh
+bash tests/integration/test_live_splunk_routing.sh
 ```
 
-The script prompts for:
+The individual SIEM scripts verify event indexing.
 
-- Graylog API URL.
-- GELF destination address and port.
-- Username and password.
-- Certificate verification settings when applicable.
+The live Splunk routing script verifies HEC
+acceptance and generates a search query for
+manual indexing confirmation.
 
-The test verifies that the normalized event
-is searchable in Graylog.
+## Live Routing Verification
 
-### Integration Test Process
+Routing behavior has also been verified using
+actual SIEM destinations.
 
-Each integration test generally:
+### Splunk
 
-1. Creates temporary test resources.
-2. Configures and starts SecBridge.
-3. Generates a unique synthetic Syslog event.
-4. Verifies local OCSF normalization.
-5. Searches the destination for the event.
-6. Verifies expected OCSF fields.
-7. Cleans up temporary test resources.
+| Event | Splunk | Local Storage |
+| --- | --- | --- |
+| Suricata Alert | Yes | Yes |
+| Suricata DNS | No | Yes |
+| Suricata Flow | Yes | No |
+| Failed Authentication | Yes | Yes |
+| Successful Authentication | No | Yes |
 
-Successfully indexed test events may remain
-in the destination.
+All five routing scenarios passed. Three events
+were accepted by HEC and confirmed through
+Splunk Search.
 
-Use authorized test environments and credentials.
+### Wazuh and Graylog
 
-## Manual Live Testing
+A failed SSH authentication event was routed
+to both Wazuh and Graylog using the same
+SecBridge configuration.
 
-Start SecBridge with the desired inputs
-and outputs enabled:
+The normalized event was located in the Wazuh
+archive index and Graylog search results using
+a shared event identifier.
 
-```bash
-python src/secbridge.py
+Example routing rule:
+
+```yaml
+- name: Failed Authentication
+  filters:
+    source: syslog
+    event_type: authentication
+    regex: 'Failed password'
+  outputs:
+    - wazuh
+    - graylog
+  store: true
 ```
 
-Generate activity from another terminal:
-
-| Activity | Command |
-| --- | --- |
-| DNS | `dig example.com` |
-| HTTP | `curl http://example.com` |
-| Network Connection | `curl https://example.com` |
-| Syslog | `logger -t secbridge_test "SecBridge live test"` |
-| Sudo | `sudo whoami` |
-
-The corresponding input must be enabled
-and configured to observe the activity.
-
-Generate new events after starting SecBridge.
-
-If local storage is enabled, monitor the
-configured JSONL file:
-
-```bash
-tail -n 0 -F data/normalized.jsonl
-```
-
-Verify that events also appear in enabled
-SIEM destinations.
-
-See [Inputs](inputs.html) for event generation
-instructions and [Scripts](scripts.html) for
-remote Syslog testing.
+See [Routing](routing.html) for complete
+configuration examples.
 
 ## Continuous Integration
 
-SecBridge uses GitHub Actions to automatically
-run tests on pushes and pull requests targeting
-the main and development branches.
+GitHub Actions runs the automated Python test
+suite and enforces statement coverage.
 
-The workflow is located at:
+The workflow is located in:
 
 ```text
 .github/workflows/tests.yml
 ```
 
-The workflow:
+Live SIEM tests are performed separately because
+they require external services and credentials.
 
-1. Checks out the repository.
-2. Configures Python 3.14.
-3. Installs dependencies and OCSF components.
-4. Runs the automated Python test suite.
-5. Enforces 100% statement coverage.
-
-Live SIEM integration tests are performed
-separately because they require configured
-destinations and authentication credentials.
-
-View results in
-[GitHub Actions](https://github.com/alejandrog117/SecBridge/actions).
-
-
-Coverage reports are generated in XML format and
-uploaded to Codecov on pushes.
-
-View coverage results in
-[Codecov](https://app.codecov.io/gh/alejandrog117/SecBridge).
+- [GitHub Actions](https://github.com/alejandrog117/SecBridge/actions)
+- [Codecov](https://app.codecov.io/gh/alejandrog117/SecBridge)
 
 ## Verified Testing Results
 
-The following results were achieved during
-SecBridge development.
+The following results represent the rules-based
+routing development milestone.
 
 | Test | Result |
 | --- | --- |
-| Automated Python Tests | 189 passed |
+| Automated Python Tests | 316 passed |
 | Statement Coverage | 100% |
 | OCSF Compliance | Passed |
+| Routing Integration | 8/8 |
+| Multi-Source Routing | 10/10 |
+| Live Splunk Routing | 5/5 |
 | Splunk Integration | Passed |
 | Wazuh Integration | Passed |
 | Graylog Integration | Passed |
+| Live Wazuh and Graylog Multi-Destination Routing | Passed |
 | Remote Syslog TCP | Passed |
 | Remote Syslog Mutual TLS | Passed |
-| GitHub Actions | Passed |
-
-Each SIEM integration was verified independently.
-
-These results represent a tested development
-milestone and may change as new features
-are introduced.
-
-## Troubleshooting
-
-| Problem | Possible Solution |
-| --- | --- |
-| pytest is unavailable | Activate the virtual environment |
-| Missing OCSF toolkit | Run the OCSF setup script |
-| Compliance test fails | Review schema version and event fields |
-| Coverage requirement fails | Review uncovered source code |
-| Integration test times out | Check destination services and connectivity |
-| Authentication fails | Verify credentials and permissions |
-| Certificate verification fails | Check certificate trust and hostname |
-| Event is not found | Check index, time range, and configuration |
-| GitHub Actions fails | Review workflow logs |
-
-For destination-specific troubleshooting,
-see [Outputs](outputs.html).
 
 ## Testing Limitations
 
-- Integration tests use synthetic events and
-  do not represent every production log format.
-- Windows and macOS compatibility has not
-  been verified.
-- Simultaneous forwarding to all three SIEM
-  platforms has not been verified together.
-- Complete statement coverage does not guarantee
-  functional correctness or security.
-- Production-scale performance and load testing
-  have not been completed.
-
-See [Development](development.html) for
-planned improvements.
+- Synthetic events do not represent every possible log format.
+- Simulated outputs do not verify external SIEM ingestion.
+- Live tests require configured external services.
+- Test events may remain indexed after temporary file cleanup.
+- Production-scale performance has not been established.
 
 ## Related Documentation
 
-- [Getting Started](getting-started.html)
-- [Architecture](architecture.html)
-- [Inputs](inputs.html)
+- [Configuration](configuration.html)
+- [Routing](routing.html)
 - [Outputs](outputs.html)
+- [Scripts](scripts.html)
 - [Development](development.html)

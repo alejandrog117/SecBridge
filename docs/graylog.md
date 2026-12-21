@@ -8,89 +8,31 @@ layout: default
 SecBridge forwards validated OCSF events to Graylog
 using the Graylog Extended Log Format (GELF) over UDP.
 
-## Requirements
-
-- A running Graylog installation.
-- An active GELF UDP input.
-- Network connectivity between SecBridge and Graylog.
-- At least one enabled SecBridge input.
-
-For installation instructions, see the official
-[Graylog Documentation](https://go2docs.graylog.org/).
-
-Complete the [Getting Started](getting-started.html)
-instructions before continuing.
-
-## Data Flow
-
-```text
-SecBridge
-    |
-Validated OCSF Event
-    |
-GELF Message
-    |
-Optional Compression and Chunking
-    |
-UDP Transport
-    |
-Graylog GELF Input
-    |
-Graylog Search
-```
-
-## Network Ports
-
-| Service | Default Port | Purpose |
-| --- | --- | --- |
-| Web Interface and API | 9000/TCP | Configuration, searches, and integration testing |
-| GELF UDP Input | 12201/UDP | SecBridge event forwarding |
-
-Only the configured GELF UDP port is required
-for normal SecBridge forwarding.
-
 ## 1. Create a GELF UDP Input
 
-Open the Graylog web interface.
+Open Graylog at `http://localhost:9000` or your
+configured Graylog address.
 
-For a default local installation:
+1. Navigate to **System > Inputs**.
+2. Select **GELF UDP**.
+3. Select **Launch New Input**.
+4. Configure the following settings.
 
-```text
-http://localhost:9000
-```
-
-1. Navigate to System > Inputs.
-2. Select GELF UDP.
-3. Select Launch New Input.
-4. Enter `SecBridge GELF` as the title.
-5. Select the appropriate node or global input.
-6. Configure the bind address.
-7. Set the port to `12201`.
-8. Save and start the input.
-
-### Bind Address
-
-| Address | Purpose |
+| Setting | Value |
 | --- | --- |
-| 127.0.0.1 | Local connections only |
-| Specific interface IP | Connections through a selected interface |
-| 0.0.0.0 | Connections through all IPv4 interfaces |
+| Title | SecBridge GELF |
+| Bind Address | `127.0.0.1` |
+| Port | `12201` |
 
-For local installations, use `127.0.0.1`.
+Save and start the input.
 
-For remote installations, select the appropriate
-network interface and restrict access to authorized
-senders.
+Use `127.0.0.1` when SecBridge and Graylog run on
+the same machine. For remote deployments, bind the
+input to an appropriate network interface.
 
 ## 2. Configure SecBridge
 
-From the SecBridge project directory:
-
-```bash
-nano config/config.yaml
-```
-
-Update the Graylog settings under `outputs`:
+Update the `outputs` section in `config/config.yaml`.
 
 ```yaml
 outputs:
@@ -103,232 +45,155 @@ outputs:
     chunking: true
 ```
 
-Preserve the remaining configuration sections.
-
-### Configuration Fields
-
-| Field | Required | Default | Description |
-| --- | --- | --- | --- |
-| `enabled` | Yes, to activate | false | Enables Graylog forwarding |
-| `host` | No | localhost | Graylog hostname or IP address |
-| `port` | No | 12201 | GELF UDP listening port |
-| `protocol` | No | udp | Transport protocol |
-| `compression` | No | true | Enables gzip compression |
-| `chunking` | No | true | Splits large messages into smaller packets |
-
-Replace `localhost` with the Graylog server
-hostname or IP address for remote installations.
-
-The `host` setting must contain a hostname or
-IP address, not a complete URL.
-
-The configured port must match the Graylog
-GELF UDP input.
-
-Only UDP is currently supported.
-
-### Compression and Chunking
-
-Compression reduces message size using gzip.
-
-Chunking divides large GELF messages into smaller
-UDP packets that Graylog can reassemble.
-
-| Setting | Implementation Limit |
+| Field | Description |
 | --- | --- |
-| Maximum packet size | 1400 bytes |
-| Chunk header size | 12 bytes |
-| Maximum chunks per message | 128 |
+| `enabled` | Enable Graylog forwarding |
+| `host` | Graylog hostname or IP address |
+| `port` | GELF input port |
+| `protocol` | Supported transport protocol (`udp`) |
+| `compression` | Enable GZIP compression |
+| `chunking` | Split large messages into GELF packets |
 
-Disabling chunking may prevent oversized messages
-from being forwarded.
+For remote deployments, replace `localhost` with
+the Graylog server's address.
 
-Compression and chunking do not provide encryption
-or guaranteed delivery.
+UDP does not guarantee delivery or provide encryption.
 
-## 3. Run SecBridge
+## 3. Configure Event Routing
 
-Activate the virtual environment:
+When routing is disabled, Graylog receives all validated
+events while its output is enabled.
+
+The following example forwards DNS events from
+Suricata and Zeek, along with failed Syslog
+authentication attempts.
+
+```yaml
+routing:
+  enabled: true
+
+  rules:
+    - name: DNS Monitoring
+      filters:
+        event_type: dns
+      outputs:
+        - graylog
+      store: true
+
+    - name: Failed Authentication
+      filters:
+        source: syslog
+        event_type: authentication
+        regex: 'Failed password|authentication failure'
+      outputs:
+        - graylog
+      store: true
+
+  default:
+    outputs: []
+    store: true
+```
+
+Enable the corresponding inputs to use these rules.
+
+See [Event Routing](routing.html) for supported filters
+and rule behavior.
+
+## 4. Run SecBridge
+
+From the SecBridge project directory, run:
 
 ```bash
 source .venv/bin/activate
-```
-
-Start SecBridge:
-
-```bash
 python src/secbridge.py
 ```
 
-Generate new events using an enabled input.
+Generate a new event matching the configured routing rules.
 
-For example, if Syslog is enabled:
-
-```bash
-logger -t secbridge_test "Graylog integration test"
-```
-
-See [Inputs](inputs.html) for Suricata and Zeek
-event generation examples.
-
-A successful UDP send produces the following message:
+A successful UDP transmission produces the following message.
 
 ```text
 SecBridge: Event sent to Graylog via UDP.
 ```
 
-This confirms that SecBridge sent the UDP packets.
-It does not confirm that Graylog received or indexed
-the event.
+Confirm receipt using Graylog Search.
 
-## 4. Verify Events in Graylog
+## 5. Verify Events in Graylog
 
-Open the Graylog web interface and navigate to Search.
+Open **Search** and select a time range containing
+the generated events.
 
-Select a time range containing the generated events.
-
-### Display All SecBridge Events
+### All SecBridge Events
 
 ```text
 source:SecBridge
 ```
 
-### Filter by OCSF Class
-
-The following example displays DNS events:
+### DNS Events
 
 ```text
 source:SecBridge AND class_uid:4003
 ```
 
-### Filter by OCSF Severity
+### Authentication Events
 
-The following example displays high-severity events:
+```text
+source:SecBridge AND class_uid:3002
+```
+
+### Failed Authentication Events
+
+```text
+source:SecBridge AND full_message:"Failed password"
+```
+
+### High Severity Events
 
 ```text
 source:SecBridge AND severity_id:4
 ```
 
-### Filter by OCSF Category
+Expand an event and inspect `full_message` to view
+the complete normalized OCSF event.
 
-The following example displays network activity:
+## GELF Fields
 
-```text
-source:SecBridge AND category_uid:4
-```
+SecBridge exposes selected OCSF fields for searching
+and filtering in Graylog.
 
-See [Inputs](inputs.html) for supported event classes.
-
-## 5. Inspect the Complete OCSF Event
-
-1. Open a SecBridge message in Graylog.
-2. Expand the message details.
-3. Locate the `full_message` field.
-4. Inspect the normalized JSON event.
-
-The original security log source is identified by:
-
-```text
-metadata.product.name
-```
-
-The OCSF version is identified by:
-
-```text
-metadata.version
-```
-
-The expected OCSF version is 1.7.0.
-
-Nested fields inside `full_message` may require
-Graylog extractors or processing pipelines before
-they become individually searchable.
-
-## GELF Message Structure
-
-SecBridge wraps normalized OCSF events inside
-GELF-compatible messages.
-
-| Field | Description |
+| Graylog Field | Description |
 | --- | --- |
-| `version` | GELF version 1.1 |
-| `host` | SecBridge |
-| `short_message` | OCSF class name |
-| `full_message` | Complete normalized OCSF event |
-| `timestamp` | Event timestamp, when available |
-| `level` | GELF severity level |
-| `_class_uid` | OCSF event class |
-| `_category_uid` | OCSF event category |
-| `_type_uid` | OCSF event type |
-| `_severity_id` | Original OCSF severity |
-
-Graylog may remove the leading underscore from
-additional GELF fields when indexing them.
-
-SecBridge converts OCSF timestamps from milliseconds
-to GELF timestamps in seconds.
-
-### Severity Mapping
-
-SecBridge converts OCSF severity values into
-GELF severity levels.
-
-| OCSF Severity | OCSF ID | GELF Level |
-| --- | --- | --- |
-| Unknown | 0 | 6 |
-| Informational | 1 | 6 |
-| Low | 2 | 5 |
-| Medium | 3 | 4 |
-| High | 4 | 3 |
-| Critical | 5 | 2 |
-| Fatal | 6 | 0 |
-| Other | 99 | 6 |
-
-The original OCSF severity remains available
-in the additional `severity_id` field.
+| `source` | SecBridge |
+| `message` | OCSF class name or default event label |
+| `full_message` | Complete OCSF event |
+| `class_uid` | OCSF event class |
+| `category_uid` | OCSF event category |
+| `type_uid` | OCSF event type |
+| `severity_id` | Original OCSF severity |
+| `level` | Converted GELF severity |
 
 ## Integration Testing
 
-SecBridge includes a Graylog integration test:
+Run the Graylog integration test to verify forwarding
+and event retrieval.
 
 ```bash
 bash tests/integration/test_graylog.sh
 ```
 
-The test requires an active GELF UDP input
-and authorized Graylog API access.
-
-See [Testing](testing.html) for complete
-test configuration and execution instructions.
-
 ## Troubleshooting
 
-| Problem | Possible Solution |
+| Problem | Check |
 | --- | --- |
-| No messages received | Verify the GELF UDP input is running. |
-| Incorrect port | Match the configured port to the GELF input. |
-| Incorrect protocol | Verify GELF UDP is selected. |
-| Remote messages missing | Check network connectivity and bind address. |
-| Large messages missing | Check compression, chunking, and input limits. |
-| No search results | Verify the time range and search filters. |
-| Missing OCSF fields | Inspect `full_message` or configure field extraction. |
-| Integration test fails | Verify GELF input and API access. |
-
-Restart SecBridge after modifying its configuration.
-
-## Security and Limitations
-
-- Only GELF UDP is currently supported.
-- UDP does not guarantee event delivery.
-- Transport encryption is not implemented.
-- Compression does not provide encryption.
-- Automatic delivery retries are not implemented.
-- Persistent output queues are not implemented.
-- Use trusted networks for Graylog forwarding.
+| Events missing | Verify the GELF input is running |
+| Incorrect destination | Check the configured hostname and port |
+| Events excluded | Check routing rules and enabled inputs |
+| Large messages rejected | Enable compression and chunking |
+| Search returns no results | Check the search query and time range |
 
 ## Related Documentation
 
-- [Outputs](outputs.html)
 - [Configuration](configuration.html)
-- [Inputs](inputs.html)
+- [Outputs](outputs.html)
+- [Event Routing](routing.html)
 - [Testing](testing.html)

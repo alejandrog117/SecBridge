@@ -5,30 +5,56 @@ layout: default
 
 # Inputs
 
-SecBridge supports Suricata, Zeek, and Syslog.
-Multiple inputs can be enabled and monitored simultaneously.
+SecBridge collects security events from Suricata,
+Zeek, and Syslog.
 
-Complete the [Getting Started](getting-started.html)
-instructions before configuring inputs.
+Multiple inputs can operate concurrently. Each input
+is configured under `inputs` in `config/config.yaml`.
 
-## Supported Events
+## Supported Inputs
 
-| Input | Event | OCSF Class | Class UID |
-| --- | --- | --- | --- |
-| Suricata | Flow | Network Activity | 4001 |
-| Suricata | Alert | Detection Finding | 2004 |
-| Suricata | DNS | DNS Activity | 4003 |
-| Zeek | Connection | Network Activity | 4001 |
-| Zeek | DNS | DNS Activity | 4003 |
-| Zeek | HTTP | HTTP Activity | 4002 |
-| Syslog | Authentication | Authentication | 3002 |
-| Syslog | Sudo | Base Event | 0 |
-| Syslog | System | Base Event | 0 |
+| Input | Log Format | Supported Event Types |
+| --- | --- | --- |
+| Suricata | EVE JSON | `alert`, `flow`, `dns` |
+| Zeek | JSON | `conn`, `dns`, `http` |
+| Syslog | Text | `authentication`, `sudo`, `system` |
+
+SecBridge monitors newly appended log entries and
+handles log rotation and truncation.
+
+Existing log entries are not automatically replayed.
+
+## Input Configuration
+
+```yaml
+inputs:
+  suricata:
+    enabled: true
+    path: /var/log/suricata/eve.json
+
+  zeek:
+    enabled: true
+    path: /opt/zeek/logs/current/
+
+  syslog:
+    enabled: true
+    paths:
+      - /var/log/syslog
+      - /var/log/auth.log
+```
+
+Enable only the sources available in your environment.
+
+The account running SecBridge must have read access
+to the configured log files and directories.
+
+See [Configuration](configuration.html) for configuration
+loading and required fields.
 
 ## Suricata
 
-SecBridge collects supported events from Suricata's
-EVE JSON log file.
+SecBridge reads Suricata EVE JSON events from a
+configured log file.
 
 ### Installation
 
@@ -38,16 +64,12 @@ On Ubuntu:
 sudo apt install -y suricata
 ```
 
-### Suricata Configuration
+### Configuration
 
-Edit the Suricata configuration file:
+Edit `/etc/suricata/suricata.yaml`.
 
-```bash
-sudo nano /etc/suricata/suricata.yaml
-```
-
-Ensure the existing EVE logging configuration includes
-the following settings:
+Ensure the existing EVE logging configuration
+includes the required event types.
 
 ```yaml
 outputs:
@@ -61,154 +83,86 @@ outputs:
         - dns
 ```
 
-Modify the existing configuration rather than replacing
-the entire outputs section.
+Preserve other required Suricata output settings.
 
-For AF_PACKET installations, configure the network
-interface under the existing `af-packet` section.
+For AF_PACKET installations, configure the monitored
+network interface in the existing `af-packet` section.
 
-```yaml
-af-packet:
-  - interface: YOUR_INTERFACE
-```
-
-Replace `YOUR_INTERFACE` with the monitored interface.
-
-Update detection rules, validate the configuration,
-and start Suricata.
+Update detection rules and validate the configuration.
 
 ```bash
 sudo suricata-update
 sudo suricata -T -c /etc/suricata/suricata.yaml
-sudo systemctl enable --now suricata
+```
+
+Apply the configuration after successful validation.
+
+```bash
+sudo systemctl enable suricata
 sudo systemctl restart suricata
 ```
 
-### SecBridge Configuration
-
-Update the Suricata settings under `inputs`
-in `config/config.yaml`.
-
-```yaml
-inputs:
-  suricata:
-    enabled: true
-    path: /var/log/suricata/eve.json
-```
-
-Ensure SecBridge has read access to the configured file.
-
-### Generate Test Events
-
-| Event | Test Activity |
-| --- | --- |
-| DNS | `dig example.com` |
-| Flow | `curl https://example.com` |
-| Alert | Traffic matching an installed detection rule |
-
-Monitor incoming Suricata events:
+### Verify Collection
 
 ```bash
 tail -n 0 -F /var/log/suricata/eve.json
 ```
 
-Alert generation depends on installed detection rules.
-Flow records may appear after connections close or expire.
-
 See the [Suricata Documentation](https://docs.suricata.io/)
-for additional configuration options.
+for installation and capture configuration details.
 
 ## Zeek
 
-SecBridge supports JSON-formatted `conn.log`,
-`dns.log`, and `http.log` files.
+SecBridge monitors the following Zeek JSON log files.
 
-### Installation
+| File | Event Type |
+| --- | --- |
+| `conn.log` | `conn` |
+| `dns.log` | `dns` |
+| `http.log` | `http` |
 
-Follow the official
-[Zeek Installation Documentation](https://docs.zeek.org/en/current/install.html).
+### Configuration
 
-The following examples assume Zeek is installed
-under `/opt/zeek` and managed using ZeekControl.
+Install Zeek using the
+[Zeek Documentation](https://docs.zeek.org/).
 
-### Zeek Configuration
+For installations under `/opt/zeek`, configure the
+monitored interface in:
 
-Edit the node configuration:
-
-```bash
-sudo nano /opt/zeek/etc/node.cfg
+```text
+/opt/zeek/etc/node.cfg
 ```
 
-Configure the monitored network interface:
-
-```ini
-[zeek]
-type=standalone
-host=localhost
-interface=YOUR_INTERFACE
-```
-
-Enable JSON logging:
-
-```bash
-sudo nano /opt/zeek/share/zeek/site/local.zeek
-```
-
-Add the following line:
+Enable JSON logging by adding the following line
+to `/opt/zeek/share/zeek/site/local.zeek`.
 
 ```text
 @load policy/tuning/json-logs
 ```
 
-Validate and deploy the configuration:
+Validate and deploy the configuration.
 
 ```bash
 sudo /opt/zeek/bin/zeekctl check
 sudo /opt/zeek/bin/zeekctl deploy
 ```
 
-SecBridge requires JSON logs. The default
-tab-separated format is not supported.
+Adjust installation paths if Zeek is installed
+in a different directory.
 
-### SecBridge Configuration
-
-```yaml
-inputs:
-  zeek:
-    enabled: true
-    path: /opt/zeek/logs/current/
-```
-
-The path must point to the Zeek log directory,
-not an individual log file.
-
-Ensure SecBridge has read access to the directory
-and its log files.
-
-### Generate Test Events
-
-| Event | Test Command | Expected File |
-| --- | --- | --- |
-| Connection | `curl https://example.com` | `conn.log` |
-| DNS | `dig example.com` | `dns.log` |
-| HTTP | `curl http://example.com` | `http.log` |
-
-Monitor the supported log files:
+### Verify Collection
 
 ```bash
 tail -n 0 -F /opt/zeek/logs/current/{conn,dns,http}.log
 ```
 
-Some log files may not exist until the corresponding
-network activity occurs.
-
-See the [Zeek Documentation](https://docs.zeek.org/)
-for additional configuration options.
+Individual log files may appear only after the
+corresponding network activity occurs.
 
 ## Syslog
 
-SecBridge collects authentication, sudo, and system
-events from local or remotely received Syslog files.
+SecBridge reads authentication, sudo, and general
+system events from configured Syslog files.
 
 ### Installation
 
@@ -221,30 +175,60 @@ sudo systemctl enable --now rsyslog
 
 ### Log Format
 
-SecBridge expects Syslog messages containing an ISO-style
-timestamp, hostname, application name, and message.
-
-Example:
+SecBridge expects an ISO-style timestamp, hostname,
+application name, and message.
 
 ```text
 2026-01-01T12:00:00+00:00 example-host sshd[1234]: Example message
 ```
 
-If necessary, modify the existing Rsyslog file template
-in `/etc/rsyslog.conf`:
+If necessary, update the existing file template
+in `/etc/rsyslog.conf`.
 
 ```text
 $ActionFileDefaultTemplate RSYSLOG_FileFormat
 ```
 
-Validate and restart Rsyslog after making changes:
+Validate and apply the configuration.
 
 ```bash
 sudo rsyslogd -N1
 sudo systemctl restart rsyslog
 ```
 
-### SecBridge Configuration
+### Event Classification
+
+| Event Type | Classification |
+| --- | --- |
+| `authentication` | Supported SSH and PAM authentication messages |
+| `sudo` | Sudo messages containing command activity |
+| `system` | Other supported Syslog messages |
+
+### Verify Collection
+
+Generate a system event.
+
+```bash
+logger -t secbridge_test "SecBridge input verification"
+```
+
+Check the configured log files.
+
+```bash
+tail -n 5 /var/log/syslog /var/log/auth.log
+```
+
+## Remote Syslog
+
+SecBridge supports remote Syslog collection through
+an Rsyslog receiver.
+
+| Transport | Default Port | Encryption |
+| --- | --- | --- |
+| TCP | 5514 | No |
+| Mutual TLS | 6514 | Yes |
+
+Add the receiver's log file to the Syslog input.
 
 ```yaml
 inputs:
@@ -253,129 +237,71 @@ inputs:
     paths:
       - /var/log/syslog
       - /var/log/auth.log
-```
-
-Include only the files required for your environment.
-Ensure SecBridge has read access to each file.
-
-### Generate Test Events
-
-| Event | Test Activity |
-| --- | --- |
-| System | `logger -t secbridge_test "Test event"` |
-| Sudo | `sudo whoami` |
-| Authentication | Authorized SSH login or logout |
-
-SSH testing requires an existing, configured SSH server.
-
-Monitor incoming Syslog messages:
-
-```bash
-tail -n 0 -F /var/log/syslog /var/log/auth.log
-```
-
-See the [Rsyslog Documentation](https://www.rsyslog.com/doc/)
-for additional configuration options.
-
-## Remote Syslog
-
-SecBridge supports remote Syslog collection through
-an Rsyslog receiver.
-
-| Transport | Default Port | Encrypted |
-| --- | --- | --- |
-| TCP | 5514 | No |
-| Mutual TLS | 6514 | Yes |
-
-Mutual TLS is recommended for remote collection.
-
-SecBridge provides the following setup scripts:
-
-| Script | Purpose |
-| --- | --- |
-| `setup_rsyslog_receiver.sh` | Configure the receiver |
-| `setup_rsyslog_sender.sh` | Configure the sender |
-| `enroll_rsyslog_client.sh` | Enroll client certificates |
-
-Follow the [Scripts](scripts.html) instructions
-to configure remote collection.
-
-Add the received log file to the Syslog input:
-
-```yaml
-inputs:
-  syslog:
-    enabled: true
-    paths:
       - /var/log/secbridge/remote.log
 ```
 
-Rsyslog handles network transport. SecBridge reads
-the received messages from the configured file.
+The receiver handles incoming network connections.
+SecBridge monitors the resulting log file.
 
-Generate a test message on the sending machine:
+See [Scripts](scripts.html) for receiver, sender,
+and certificate enrollment instructions.
 
-```bash
-logger -t secbridge_test "Remote Syslog test"
+## Input Filtering
+
+Routing rules can select events using the original
+input source and event type.
+
+```yaml
+routing:
+  enabled: true
+  rules:
+    - name: Suricata Alerts
+      filters:
+        source: suricata
+        event_type: alert
+      outputs:
+        - splunk
+        - wazuh
+      store: true
 ```
 
-Verify reception on the receiving machine:
+The selected destinations must also be globally enabled.
 
-```bash
-tail -n 0 -F /var/log/secbridge/remote.log
-```
+See [Routing](routing.html) for regular expressions,
+multiple destinations, and rule priority.
 
 ## Verify Input Processing
 
-Enable local storage if you want to inspect
-normalized events directly:
-
-```yaml
-storage:
-  enabled: true
-  path: data/normalized.jsonl
-```
-
-Start SecBridge:
+Start SecBridge from the project directory.
 
 ```bash
 source .venv/bin/activate
-python src/secbridge.py
+python -u src/secbridge.py
 ```
 
-Generate new events using the test activities above.
-
-Monitor normalized events from another terminal:
+Generate new events and monitor local storage
+when enabled by the configuration and routing rules.
 
 ```bash
 tail -n 0 -F data/normalized.jsonl
 ```
 
-SecBridge initially reads existing log files from
-the end. Only supported events that pass OCSF
-validation are stored or forwarded.
-
-If local storage is disabled, verify events through
-the enabled SIEM destinations.
-
 ## Troubleshooting
 
-| Problem | Solution |
+| Problem | Check |
 | --- | --- |
-| Permission denied | Verify read access to the configured logs. |
-| Suricata events missing | Check EVE logging and capture settings. |
-| Suricata alerts missing | Verify installed detection rules. |
-| Zeek events missing | Verify JSON logging and the log directory. |
-| Syslog events missing | Check file paths and timestamp formatting. |
-| Remote events missing | Verify the Rsyslog sender and receiver. |
-| Normalized events missing | Check enabled inputs and validation errors. |
-
-Only monitor authorized networks and restrict access
-to raw and normalized security logs.
+| Permission denied | Log file and directory read access |
+| Missing Suricata events | EVE logging and capture interface |
+| Missing Suricata alerts | Installed detection rules |
+| Missing Zeek events | JSON logging and configured directory |
+| Missing Syslog events | File paths and timestamp format |
+| Missing remote events | Rsyslog sender and receiver |
+| Missing normalized events | Validation messages and routing rules |
 
 ## Related Documentation
 
 - [Configuration](configuration.html)
+- [Routing](routing.html)
 - [Outputs](outputs.html)
 - [Scripts](scripts.html)
 - [Testing](testing.html)

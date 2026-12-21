@@ -1,15 +1,25 @@
-# Python virtual environment
+# Python virtual environments
 .venv/
-config/config.yaml
+venv/
+
 # Python cache
 __pycache__/
 *.pyc
+*.pyo
 .pytest_cache/
 
-# Local security logs
+# Local configuration
+/config/config.yaml
+/config/quickstart.yaml
+/config/*.yaml.backup
+/config/*.yaml.bak
+/config/*.yaml.old
+/config/*.yaml~
+
+# Local security logs and generated events
 /data/
 
-# Credentials and secrets
+# Credentials and environment variables
 .env
 .env.*
 !.env.example
@@ -30,4 +40,17 @@ __pycache__/
 .coverage.*
 htmlcov/
 coverage.xml
-htmlcov/
+
+# Local documentation builds
+/docs/_site/
+/docs/.jekyll-cache/
+/docs/.sass-cache/
+
+# Editor temporary files
+*.swp
+*.swo
+*~
+
+# Operating system files
+.DS_Store
+Thumbs.db
