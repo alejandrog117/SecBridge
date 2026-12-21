@@ -102,3 +102,22 @@ def test_example_config_fallback(tmp_path, monkeypatch):
     )
 
     assert load_config() == load_config(EXAMPLE_CONFIG)
+
+def test_invalid_routing_section(tmp_path):
+    """Reject routing configurations that are not dictionaries."""
+
+    config_file = tmp_path / "config.yaml"
+
+    config_file.write_text(
+        "inputs: {}\n"
+        "storage: {}\n"
+        "outputs: {}\n"
+        "routing: invalid\n",
+        encoding="utf-8"
+    )
+
+    with pytest.raises(
+        ValueError,
+        match="Invalid configuration section: routing"
+    ):
+        load_config(config_file)

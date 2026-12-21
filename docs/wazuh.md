@@ -5,65 +5,15 @@ layout: default
 
 # Wazuh Integration
 
-SecBridge integrates with Wazuh by writing validated
-OCSF events to a JSONL file monitored by a Wazuh
-agent or manager log collector.
+SecBridge writes validated OCSF events to a JSONL file
+monitored by the Wazuh log collector.
 
-## Requirements
-
-- A running Wazuh installation.
-- A Wazuh agent or manager on the SecBridge machine.
-- At least one enabled SecBridge input.
-- Read access to the Wazuh output file.
-
-For installation instructions, see the official
-[Wazuh Installation Guide](https://documentation.wazuh.com/current/installation-guide/index.html).
-
-Complete the [Getting Started](getting-started.html)
-instructions before continuing.
-
-## Data Flow
-
-```text
-SecBridge
-    |
-Validated OCSF Event
-    |
-Wazuh JSONL Output
-    |
-Wazuh Log Collector
-    |
-Wazuh Manager
-    |
-Filebeat
-    |
-Wazuh Indexer
-    |
-Wazuh Dashboard
-```
-
-SecBridge does not communicate directly with the
-Wazuh API or indexer during normal operation.
-
-## Deployment Options
-
-| Deployment | Description |
-| --- | --- |
-| Local Manager | SecBridge runs on the Wazuh manager machine. |
-| Remote Manager | SecBridge runs on a machine with a Wazuh agent connected to a remote manager. |
-
-For remote deployments, the Wazuh agent must be
-installed, enrolled, and connected to the manager.
+A Wazuh agent or manager must be installed on the
+machine containing the output file.
 
 ## 1. Configure SecBridge
 
-Open the configuration file:
-
-```bash
-nano config/config.yaml
-```
-
-Update the Wazuh settings under `outputs`:
+Update the `outputs` section in `config/config.yaml`.
 
 ```yaml
 outputs:
@@ -72,106 +22,92 @@ outputs:
     path: data/wazuh_events.jsonl
 ```
 
-Preserve the remaining configuration sections.
+| Field | Description |
+| --- | --- |
+| `enabled` | Enable Wazuh forwarding |
+| `path` | JSONL file monitored by Wazuh |
 
-### Configuration Fields
-
-| Field | Required | Default | Description |
-| --- | --- | --- | --- |
-| `enabled` | Yes, to activate | — | Enables the Wazuh output |
-| `path` | No | data/wazuh_events.jsonl | JSONL output file |
-
-The Wazuh output operates independently of
-optional local storage.
-
-Use separate file paths for Wazuh output and
-local storage to avoid duplicate writes.
+Use separate files for local storage and Wazuh output
+to avoid duplicate writes.
 
 ## 2. Determine the Output Path
 
-From the SecBridge project directory:
+From the SecBridge project directory, run:
 
 ```bash
+mkdir -p data
 realpath data/wazuh_events.jsonl
 ```
 
-Copy the resulting absolute path.
+Example output:
 
-If the file has not been created, start SecBridge
-and generate a supported event.
+```text
+/home/user/SecBridge/data/wazuh_events.jsonl
+```
 
-SecBridge creates the output file automatically
-when writing an event.
+Use the absolute path returned by the command when
+configuring Wazuh.
 
 ## 3. Configure the Wazuh Log Collector
 
-On the machine containing the JSONL file:
+Open the Wazuh configuration on the machine running
+SecBridge.
 
 ```bash
 sudo nano /var/ossec/etc/ossec.conf
 ```
 
-Add the following inside an existing
-`ossec_config` section:
+Add the following inside an existing `ossec_config`
+section.
 
 ```xml
 <localfile>
   <log_format>json</log_format>
-  <location>/absolute/path/to/SecBridge/data/wazuh_events.jsonl</location>
+  <location>/home/user/SecBridge/data/wazuh_events.jsonl</location>
 </localfile>
 ```
 
-Replace the example location with the absolute
-path determined in the previous step.
+Replace the example location with your actual output path.
 
-SecBridge writes the file with restricted
-permissions of `600`.
-
-Ensure the Wazuh log collector can read the file
-and access its parent directories.
-
-Do not make security logs publicly readable.
+SecBridge writes the file with permissions of `600`.
+Ensure the Wazuh log collector can access the file
+and its parent directories.
 
 ## 4. Enable Wazuh Archives
 
-Not every collected event generates a Wazuh alert.
+Wazuh distinguishes between collected events and alerts.
 
-To retain all collected events, enable JSON archive
-logging on the Wazuh manager.
+| Index Pattern | Purpose |
+| --- | --- |
+| `wazuh-archives-*` | Collected events |
+| `wazuh-alerts-*` | Events that generate alerts |
+
+To make collected OCSF events searchable regardless of
+whether they generate alerts, enable JSON archives on
+the Wazuh manager.
 
 ```bash
 sudo nano /var/ossec/etc/ossec.conf
 ```
 
-Inside the existing `global` section, configure:
+Update the existing `global` section.
 
 ```xml
 <logall_json>yes</logall_json>
 ```
 
-Modify the existing setting if it is already present.
-
-| Data Type | Description |
-| --- | --- |
-| Archives | All collected events retained by archive logging |
-| Alerts | Events matching Wazuh detection rules and alert thresholds |
-
-Additional Wazuh rules may be required to generate
-alerts from specific OCSF events.
-
-Archive logging increases storage usage and may
-retain sensitive information.
+Archive logging increases storage usage.
 
 ## 5. Enable Archive Indexing
 
-For standard Wazuh deployments using Filebeat,
-open the Filebeat configuration on the manager:
+For Wazuh deployments using Filebeat, open the
+configuration on the manager.
 
 ```bash
 sudo nano /etc/filebeat/filebeat.yml
 ```
 
-Locate the existing Wazuh module and enable archives:
+Update the existing Wazuh module.
 
 ```yaml
 filebeat.modules:
@@ -182,197 +118,153 @@ filebeat.modules:
       enabled: true
 ```
 
-Modify the existing module rather than creating
-a duplicate configuration.
-
-Validate the configuration:
+Validate the configuration.
 
 ```bash
 sudo filebeat test config
 ```
 
-Resolve configuration errors before continuing.
-
-## 6. Restart Services
-
-On the Wazuh manager:
+Restart the manager and Filebeat after successful validation.
 
 ```bash
 sudo systemctl restart wazuh-manager
 sudo systemctl restart filebeat
 ```
 
-For remote agent deployments, restart the agent
-on the SecBridge machine:
+If SecBridge uses a separate Wazuh agent, restart
+the agent on that machine.
 
 ```bash
 sudo systemctl restart wazuh-agent
 ```
 
-Only restart services installed on the
-corresponding machine.
+## 6. Configure Event Routing
+
+When routing is disabled, Wazuh receives all validated
+events while its output is enabled.
+
+The following example forwards failed Syslog
+authentication attempts to Wazuh.
+
+```yaml
+routing:
+  enabled: true
+
+  rules:
+    - name: Failed Authentication
+      filters:
+        source: syslog
+        event_type: authentication
+        regex: 'Failed password|authentication failure'
+      outputs:
+        - wazuh
+      store: true
+
+  default:
+    outputs: []
+    store: true
+```
+
+Enable the Syslog input to use this example.
+
+See [Event Routing](routing.html) for supported filters
+and rule behavior.
 
 ## 7. Run SecBridge
-
-From the SecBridge project directory:
 
 ```bash
 source .venv/bin/activate
 python src/secbridge.py
 ```
 
-Generate new events using an enabled input.
+Generate a new event matching the configured routing rules.
 
-For example, if Syslog is enabled:
-
-```bash
-logger -t secbridge_test "Wazuh integration test"
-```
-
-See [Inputs](inputs.html) for additional
-event generation examples.
-
-A successful write produces the following message:
+A successful file write produces the following message.
 
 ```text
 SecBridge: Event written for Wazuh.
 ```
 
-This confirms that SecBridge wrote the event
-to the JSONL file, not that Wazuh indexed it.
-
 ## 8. Verify Event Collection
 
-Monitor the Wazuh output file:
+Check the latest event written by SecBridge.
 
 ```bash
-tail -n 0 -F data/wazuh_events.jsonl
+tail -n 1 data/wazuh_events.jsonl | python3 -m json.tool
 ```
 
-On the Wazuh manager, monitor collected archives:
+Confirm that Wazuh is monitoring the file.
 
 ```bash
-sudo tail -n 0 -F /var/ossec/logs/archives/archives.json
+sudo grep 'wazuh_events.jsonl' /var/ossec/logs/ossec.log | tail
 ```
 
-Generate new events and verify that they appear
-in both files.
+Check collected events on the Wazuh manager.
 
-JSON archive logging must be enabled.
+```bash
+sudo grep 'wazuh_events.jsonl' /var/ossec/logs/archives/archives.json | tail
+```
 
 ## 9. Verify Events in Wazuh Dashboard
 
-Open the Wazuh Dashboard using the server's
-configured address.
+Open **Discover** and select the `wazuh-archives-*`
+index pattern.
 
-For a default local installation:
+Create the index pattern if necessary using `timestamp`
+as the time field.
 
-```text
-https://localhost
-```
+Select a time range containing the generated events.
 
-Navigate to Discover or the corresponding
-data exploration interface.
+### SecBridge Events
 
-Create an index pattern or data view if necessary:
+Replace the example path with your configured location.
 
 ```text
-wazuh-archives-*
+location: "/home/user/SecBridge/data/wazuh_events.jsonl"
 ```
 
-Select `timestamp` as the time field and choose
-a time range containing the generated events.
-
-### OCSF Fields
-
-Depending on the Wazuh configuration, normalized
-fields may appear under the `data` object.
-
-| Field | Description |
-| --- | --- |
-| data.class_uid | OCSF event class |
-| data.category_uid | OCSF event category |
-| data.activity_id | Activity identifier |
-| data.type_uid | Event type |
-| data.severity_id | Event severity |
-| data.metadata.product.name | Original log source |
-| data.metadata.version | OCSF version |
-
-Inspect an indexed event to confirm field names
-before using the following searches.
-
-### Filter by Input Source
+### Authentication Events
 
 ```text
-data.metadata.product.name: "Suricata"
+data.class_uid: "3002"
 ```
 
-Replace `Suricata` with `Zeek` or `Syslog`
-as needed.
-
-### Filter by OCSF Class
-
-The following example displays DNS events:
+### Failed Authentication Events
 
 ```text
-data.class_uid: 4003
+data.class_uid: "3002" AND data.status_id: "2"
 ```
 
-### Verify OCSF Version
+### Events by Input Source
 
 ```text
-data.metadata.version: "1.7.0"
+data.metadata.product.name: "Syslog"
 ```
 
-Field names and query syntax may vary depending
-on the Wazuh configuration.
+Expand an event to inspect its normalized OCSF fields.
 
 ## Integration Testing
 
-SecBridge includes a Wazuh integration test:
+Run the Wazuh integration test to verify event
+collection and archive indexing.
 
 ```bash
 bash tests/integration/test_wazuh.sh
 ```
 
-The test requires a configured Wazuh log collector,
-a monitored JSONL file, archive indexing, and
-authorized indexer access.
-
-See [Testing](testing.html) for complete
-test configuration and execution instructions.
-
 ## Troubleshooting
 
-| Problem | Possible Solution |
+| Problem | Check |
 | --- | --- |
-| Output file is empty | Verify enabled inputs, output settings, and validation results. |
-| Wazuh cannot read the file | Verify file and directory access. |
-| Agent is disconnected | Verify agent enrollment and manager connectivity. |
-| Events missing from archives | Check the log collector and archive settings. |
-| Archives are not searchable | Check Filebeat and indexer status. |
-| Events do not generate alerts | Review Wazuh rules and decoders. |
-| Search fields are missing | Inspect the indexed JSON structure. |
-
-Review Wazuh logs if collection fails:
-
-```bash
-sudo tail -n 50 /var/ossec/logs/ossec.log
-```
-
-Restart SecBridge after modifying its configuration.
-
-## Security and Limitations
-
-- Restrict access to the Wazuh output file.
-- Monitor JSONL and archive storage usage.
-- Automatic output file rotation is not implemented.
-- SecBridge does not directly verify Wazuh indexing.
-- Wazuh alert generation depends on its detection rules.
+| Output file missing | Check output settings and routing rules |
+| File not monitored | Verify the absolute path in `ossec.conf` |
+| Archives empty | Verify `logall_json` is enabled |
+| Events missing from Discover | Check Filebeat, index pattern, and time range |
+| Events missing from alerts | Verify that a Wazuh detection rule matches |
 
 ## Related Documentation
 
-- [Outputs](outputs.html)
 - [Configuration](configuration.html)
-- [Inputs](inputs.html)
+- [Outputs](outputs.html)
+- [Event Routing](routing.html)
 - [Testing](testing.html)

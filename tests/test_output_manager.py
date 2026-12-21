@@ -213,3 +213,81 @@ def test_wazuh_disabled(monkeypatch, tmp_path):
     )
 
     assert not path.exists()
+
+def test_selective_forwarding(monkeypatch):
+    """Forward events only to selected destinations."""
+
+    splunk = Mock()
+    wazuh = Mock()
+    graylog = Mock()
+
+    monkeypatch.setitem(OUTPUT_HANDLERS, "splunk", splunk)
+    monkeypatch.setitem(OUTPUT_HANDLERS, "wazuh", wazuh)
+    monkeypatch.setitem(OUTPUT_HANDLERS, "graylog", graylog)
+
+    config = {
+        "splunk": {"enabled": True},
+        "wazuh": {"enabled": True},
+        "graylog": {"enabled": True}
+    }
+
+    manager = OutputManager(config)
+
+    assert manager.start() == 3
+
+    event = {"class_uid": 4001}
+
+    manager.send(event, ["splunk", "graylog"])
+
+    splunk.assert_called_once_with(event, config["splunk"])
+    graylog.assert_called_once_with(event, config["graylog"])
+    wazuh.assert_not_called()
+
+
+def test_empty_destinations(monkeypatch):
+    """Prevent forwarding when no destinations are selected."""
+
+    splunk = Mock()
+    wazuh = Mock()
+
+    monkeypatch.setitem(OUTPUT_HANDLERS, "splunk", splunk)
+    monkeypatch.setitem(OUTPUT_HANDLERS, "wazuh", wazuh)
+
+    config = {
+        "splunk": {"enabled": True},
+        "wazuh": {"enabled": True}
+    }
+
+    manager = OutputManager(config)
+    manager.start()
+
+    manager.send({"class_uid": 4001}, [])
+
+    splunk.assert_not_called()
+    wazuh.assert_not_called()
+
+
+def test_routing_respects_disabled_outputs(monkeypatch):
+    """Prevent routing from activating disabled outputs."""
+
+    splunk = Mock()
+    wazuh = Mock()
+
+    monkeypatch.setitem(OUTPUT_HANDLERS, "splunk", splunk)
+    monkeypatch.setitem(OUTPUT_HANDLERS, "wazuh", wazuh)
+
+    config = {
+        "splunk": {"enabled": True},
+        "wazuh": {"enabled": False}
+    }
+
+    manager = OutputManager(config)
+
+    assert manager.start() == 1
+
+    event = {"class_uid": 4001}
+
+    manager.send(event, ["splunk", "wazuh"])
+
+    splunk.assert_called_once_with(event, config["splunk"])
+    wazuh.assert_not_called()

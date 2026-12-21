@@ -1,59 +1,99 @@
 # SecBridge Integration Tests
 
-## Overview
+Integration tests verify event processing, OCSF
+normalization, routing, local storage, and SIEM
+forwarding.
 
-These tests verify that SecBridge can normalize, validate,
-and forward events to Splunk, Wazuh, and Graylog.
+Run all commands from the SecBridge project root.
 
-## Requirements
+## Prerequisites
 
-- Configured SecBridge environment
-- Running and configured SIEM
-- Valid SIEM credentials
-- Network connectivity
+Complete the SecBridge environment setup.
 
-## Running the Tests
+```bash
+bash scripts/setup_ocsf.sh
+source .venv/bin/activate
+```
 
-Run the following commands from the project root.
+## Available Tests
+
+| Script | Purpose | Live SIEM Required |
+| --- | --- | --- |
+| `test_routing.sh` | Routing rules and storage behavior | No |
+| `test_multisource_routing.sh` | Multi-source routing | No |
+| `test_splunk.sh` | Splunk ingestion and indexing | Yes |
+| `test_wazuh.sh` | Wazuh collection and indexing | Yes |
+| `test_graylog.sh` | Graylog ingestion and indexing | Yes |
+| `test_live_splunk_routing.sh` | Selective Splunk forwarding | Yes |
+
+## Simulated Routing Tests
+
+```bash
+bash tests/integration/test_routing.sh
+bash tests/integration/test_multisource_routing.sh
+```
+
+These scripts use synthetic events, temporary
+configurations, and simulated SIEM destinations.
+
+The routing tests cover 18 scenarios across
+Suricata, Zeek, and Syslog.
+
+## Live SIEM Tests
 
 ### Splunk
+
+Requires a configured HEC token and management
+API access.
 
 ```bash
 bash tests/integration/test_splunk.sh
 ```
 
-Requires a configured HEC token and management API access.
-
 ### Wazuh
+
+Requires a monitored JSONL file, archive indexing,
+and Wazuh Indexer access.
 
 ```bash
 bash tests/integration/test_wazuh.sh
 ```
 
-Requires a monitored JSONL file and enabled archive indexing.
-
 ### Graylog
+
+Requires an active GELF UDP input and API access.
 
 ```bash
 bash tests/integration/test_graylog.sh
 ```
 
-Requires a running GELF UDP input and API access.
+### Live Splunk Routing
 
-## Test Process
+Requires an active Splunk HTTP Event Collector
+and a valid HEC token.
 
-Each script automatically:
+```bash
+bash tests/integration/test_live_splunk_routing.sh
+```
 
-1. Creates a temporary test environment.
-2. Generates a unique Syslog event.
-3. Normalizes and validates the event against OCSF.
-4. Verifies local storage and SIEM indexing.
-5. Displays the test result and cleans up temporary files.
+The script verifies five routing scenarios and
+generates a Splunk search query for indexing
+confirmation.
 
-## Limitations
+## Test Environment
 
-Tests use synthetic Syslog events and run individually.
-Simultaneous forwarding has not been tested.
-Test events remain in the SIEM after cleanup.
+`common.sh` provides shared dependency checks,
+temporary directory management, event generation,
+and cleanup functions.
 
-All three individual integration tests have successfully passed.
+Integration scripts use isolated configurations
+without modifying `config/config.yaml`.
+
+Temporary test files are removed after execution.
+Events forwarded to live SIEMs may remain indexed.
+
+## Additional Documentation
+
+- [Testing](../../docs/testing.md)
+- [Routing](../../docs/routing.md)
+- [Outputs](../../docs/outputs.md)

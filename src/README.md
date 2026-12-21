@@ -1,29 +1,40 @@
 # Source Code
 
-This folder contains the main code that powers SecBridge,
-including log collection, normalization, validation, and
-forwarding.
+This directory contains the SecBridge event processing
+pipeline, including collection, normalization, validation,
+routing, storage, and SIEM forwarding.
 
 ## Structure
 
-| File or Folder | Description |
-|---|---|
-| `inputs/` | Collects logs from Suricata, Zeek, and Syslog. |
-| `ocsf/` | Converts raw events into OCSF and validates them. |
-| `outputs/` | Forwards normalized events to Splunk, Wazuh, and Graylog. |
-| `config_loader.py` | Loads and manages configuration settings. |
-| `secbridge.py` | Runs the connector and manages event processing and local storage. |
+| File or Directory | Responsibility |
+| --- | --- |
+| `inputs/` | Collect Suricata, Zeek, and Syslog events |
+| `ocsf/` | Normalize and validate OCSF events |
+| `routing/` | Evaluate filters and determine destinations |
+| `outputs/` | Forward events to Splunk, Wazuh, and Graylog |
+| `config_loader.py` | Load configuration settings |
+| `secbridge.py` | Coordinate event processing and local storage |
 
-## How It Works
+## Event Processing
 
-1. Collect raw security logs.
+1. Collect events from enabled inputs.
 2. Normalize events into OCSF.
 3. Validate normalized events.
-4. Save events locally if enabled.
-5. Forward events to enabled SIEMs.
+4. Evaluate configured routing rules.
+5. Store selected events locally.
+6. Forward events to selected SIEM destinations.
+
+## Routing Components
+
+| Module | Responsibility |
+| --- | --- |
+| `routing/filters.py` | Source, event type, and regex filtering |
+| `routing/rules.py` | Routing rule definition and validation |
+| `routing/manager.py` | Destination selection and storage decisions |
 
 ## Documentation
 
-More information about the architecture, event mappings,
-and individual components will be available on the
-SecBridge documentation website.
+- [Architecture](../docs/architecture.md)
+- [Configuration](../docs/configuration.md)
+- [Routing](../docs/routing.md)
+- [Development](../docs/development.md)

@@ -55,10 +55,18 @@ class OutputManager:
 
         return len(self.outputs)
 
-    def send(self, event):
-        """Forward an event to all enabled outputs."""
+
+    def send(self, event, destinations=None):
+        """Forward an event to selected enabled outputs."""
 
         for destination, (handler, settings) in self.outputs.items():
+
+            # Skip outputs not selected by the routing manager
+            if (
+                destinations is not None
+                and destination not in destinations
+            ):
+                continue
 
             try:
                 handler(event, settings)

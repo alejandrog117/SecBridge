@@ -5,45 +5,36 @@ layout: default
 
 # Scripts
 
-SecBridge provides automation scripts for preparing
-the application environment and configuring remote
-Syslog collection.
+SecBridge includes scripts for OCSF setup,
+remote Syslog configuration, certificate enrollment,
+and integration testing.
 
-## Available Scripts
+Run commands from the SecBridge project root.
 
-| Script | Purpose | Requires sudo |
-| --- | --- | --- |
-| `setup_ocsf.sh` | Installs Python dependencies, OCSF schema, and toolkit | No |
-| `setup_rsyslog_receiver.sh` | Configures a remote Syslog receiver | Yes |
-| `setup_rsyslog_sender.sh` | Configures a remote Syslog sender | Yes |
-| `enroll_rsyslog_client.sh` | Signs client certificates for mutual TLS | Yes |
+## Setup Scripts
 
-All scripts are located in the `scripts/` directory.
+| Script | Purpose |
+| --- | --- |
+| `scripts/setup_ocsf.sh` | Prepare dependencies and OCSF validation |
+| `scripts/setup_rsyslog_receiver.sh` | Configure remote Syslog collection |
+| `scripts/setup_rsyslog_sender.sh` | Configure Syslog forwarding |
+| `scripts/enroll_rsyslog_client.sh` | Enroll mutual TLS clients |
 
 ## OCSF Setup
-
-### Requirements
-
-- Linux AMD64 (x86_64).
-- Git, curl, and tar.
-- Internet connectivity.
-
-The setup script uses uv to install Python if necessary.
-
-### Usage
-
-From the SecBridge project directory:
 
 ```bash
 bash scripts/setup_ocsf.sh
 ```
 
-The script:
+The setup script targets Linux AMD64 and requires
+Git, curl, tar, and internet connectivity.
 
-1. Creates or reuses a Python virtual environment.
-2. Prepares Python and installs dependencies.
+The script performs the following operations.
+
+1. Creates or reuses the Python virtual environment.
+2. Installs required dependencies.
 3. Downloads and compiles the OCSF schema.
-4. Installs the OCSF validation toolkit.
+4. Installs the validation toolkit.
 5. Runs OCSF compliance tests.
 
 ### Installed Components
@@ -57,101 +48,55 @@ The script:
 | OCSF Toolkit | 0.9.0 |
 | Compiled Schema | `ocsf/ocsf-schema-1.7.0.json` |
 
-Activate the virtual environment:
+Activate the environment after setup.
 
 ```bash
 source .venv/bin/activate
 ```
 
-Run the complete test suite:
-
-```bash
-python -m pytest -v
-```
-
-The setup script can be rerun to prepare or verify
-the environment.
-
-See [Getting Started](getting-started.html) and
-[Testing](testing.html) for additional instructions.
-
 ## Remote Syslog Setup
 
-The Rsyslog scripts allow remote Linux machines
-to forward security logs to SecBridge.
+Remote Syslog collection uses Rsyslog to receive
+events from other machines.
 
-```text
-Remote Linux Machine
-         |
-    Rsyslog Sender
-         |
-     TCP or mTLS
-         |
-   Rsyslog Receiver
-         |
-/var/log/secbridge/remote.log
-         |
-      SecBridge
-         |
-  Storage and SIEM Outputs
-```
+SecBridge monitors the resulting log file.
+
+The setup scripts require a Debian-based Linux
+system and administrative privileges.
 
 ### Supported Transports
 
-| Transport | Default Port | Encrypted |
+| Transport | Default Port | Encryption |
 | --- | --- | --- |
-| Standard TCP | 5514/TCP | No |
-| Mutual TLS (mTLS) | 6514/TCP | Yes |
+| TCP | 5514 | No |
+| Mutual TLS | 6514 | Yes |
 
-Mutual TLS is the default and recommended option.
-Custom ports are supported.
+Mutual TLS is recommended for authenticated,
+encrypted forwarding.
 
-### Requirements
+## Configure the Receiver
 
-- Ubuntu or a compatible Debian-based system.
-- Administrative access to both machines.
-- Network connectivity between sender and receiver.
-- Correct system time for certificate validation.
-
-The setup scripts install the required Rsyslog
-and OpenSSL packages.
-
-The remote sender does not require the complete
-SecBridge Python environment.
-
-## Receiver Script
-
-Run on the receiving machine:
+Run on the receiving machine.
 
 ```bash
 sudo bash scripts/setup_rsyslog_receiver.sh
 ```
 
-Select a transport:
+Select the desired transport.
 
 | Option | Transport |
 | --- | --- |
 | 1 | Standard TCP |
-| 2 | Mutual TLS (default) |
+| 2 | Mutual TLS |
 | 3 | Both TCP and mutual TLS |
 
-Depending on the selected transport, provide:
+Provide the receiver IP address, listening ports,
+and certificate identities when requested.
 
-- Receiver IP address.
-- Listening port or ports.
-- Server certificate hostname.
-- Permitted client certificate hostname.
+The receiver IP must be assigned to the receiving
+machine.
 
-Display available IPv4 addresses:
-
-```bash
-ip -4 -br addr
-```
-
-The receiver IP address must be assigned to
-the receiving machine.
-
-### Generated Files
+### Receiver Files
 
 | Location | Purpose |
 | --- | --- |
@@ -159,23 +104,13 @@ the receiving machine.
 | `/etc/rsyslog.d/certs/` | Certificates and private keys |
 | `/var/log/secbridge/remote.log` | Received Syslog events |
 
-Verify the receiver:
+## Configure the Sender
 
-```bash
-sudo rsyslogd -N1
-sudo systemctl status rsyslog
-sudo ss -ltnp
-```
-
-## Sender Script
-
-Run on the sending machine:
+Run on the sending machine.
 
 ```bash
 sudo bash scripts/setup_rsyslog_sender.sh
 ```
-
-Select a transport:
 
 | Option | Transport |
 | --- | --- |
@@ -184,89 +119,41 @@ Select a transport:
 
 Provide the receiver address and listening port.
 
-For mutual TLS, provide the server and client
-certificate hostnames matching the receiver
-configuration.
+For mutual TLS, use the certificate identities
+configured on the receiver.
 
-### Generated Files
+### Sender Files
 
 | Location | Purpose |
 | --- | --- |
-| `/etc/rsyslog.d/60-secbridge-forward.conf` | Sender configuration |
+| `/etc/rsyslog.d/60-secbridge-forward.conf` | Forwarding configuration |
 | `/etc/rsyslog.d/certs/` | Client certificates and private keys |
 
-The generated Rsyslog forwarding configuration
-uses a LinkedList queue and unlimited retry attempts.
+The sender configuration uses an Rsyslog LinkedList
+queue with unlimited retry attempts.
 
-These retries apply to Rsyslog forwarding,
-not SecBridge SIEM outputs.
+These retries apply only to Rsyslog forwarding.
 
-Persistent disk-backed queues are not configured.
+## Mutual TLS Certificate Enrollment
 
-## Standard TCP Setup
+Complete the following steps when configuring
+a new mutual TLS sender.
 
-Standard TCP does not encrypt messages or
-authenticate peers using certificates.
+### 1. Generate the Certificate Request
 
-1. Run the receiver script and select option 1.
-2. Enter the receiver address and listening port.
-3. Run the sender script and select option 1.
-4. Enter the corresponding receiver address and port.
-5. Verify remote log collection.
-
-Ensure the configured port is accessible between
-authorized sender and receiver machines.
-
-Use mutual TLS when forwarding sensitive logs.
-
-## Mutual TLS Setup
-
-Mutual TLS encrypts remote Syslog communication
-and authenticates both machines using certificates.
-
-### 1. Configure the Receiver
-
-On the receiving machine:
-
-```bash
-sudo bash scripts/setup_rsyslog_receiver.sh
-```
-
-Select option 2 and provide the receiver address,
-TLS port, server hostname, and permitted client
-hostname.
-
-The script generates or verifies the CA and
-server certificates.
-
-### 2. Prepare the Sender
-
-On the sending machine:
-
-```bash
-sudo bash scripts/setup_rsyslog_sender.sh
-```
-
-Select option 2 and provide the corresponding
-connection settings and certificate identities.
+Run the sender setup script and select mutual TLS.
 
 If a signed client certificate is unavailable,
 the script generates a private key and certificate
-signing request (CSR), then exits with enrollment
-instructions.
-
-### 3. Transfer the CSR
-
-Transfer the following file to the receiver
-administrator using an authorized transfer method:
+signing request (CSR).
 
 ```text
 /etc/rsyslog.d/certs/client.csr
 ```
 
-The client private key must remain on the sender.
+### 2. Verify the CSR Fingerprint
 
-Calculate the CSR public key fingerprint:
+On the sender, calculate the public key fingerprint.
 
 ```bash
 sudo openssl req \
@@ -276,39 +163,37 @@ sudo openssl req \
   openssl dgst -sha256
 ```
 
-Provide the fingerprint to the receiver administrator
-through a trusted communication channel.
+Transfer the CSR to the receiver administrator
+using an authorized transfer method.
 
-### 4. Enroll the Client
+Communicate the fingerprint through a trusted
+independent channel.
 
-On the receiving machine:
+The client private key must remain on the sender.
+
+### 3. Enroll the Client
+
+Run on the receiving machine.
 
 ```bash
 sudo bash scripts/enroll_rsyslog_client.sh
 ```
 
-Provide the client hostname and transferred
-CSR location.
+Provide the client hostname and transferred CSR path.
 
-The script verifies the CSR signature and requested
-identity, displays the public key fingerprint,
-and requests administrator approval.
+Verify the requested identity and displayed fingerprint
+before approving enrollment.
 
-Verify the fingerprint before approving enrollment.
-
-The signed certificate is saved as:
+The signed certificate is saved under:
 
 ```text
 /etc/rsyslog.d/certs/CLIENT_NAME-client.crt
 ```
 
-The script refuses to overwrite an existing
-client certificate.
+### 4. Transfer Public Certificates
 
-### 5. Transfer Public Certificates
-
-Transfer the signed client certificate and
-public CA certificate back to the sender.
+Transfer the following public certificates to
+the sending machine.
 
 | Receiver File | Sender Destination |
 | --- | --- |
@@ -320,9 +205,9 @@ before trusting it.
 
 Never transfer private keys during enrollment.
 
-### 6. Complete Sender Setup
+### 5. Complete Sender Configuration
 
-Run the sender script again:
+Run the sender script again.
 
 ```bash
 sudo bash scripts/setup_rsyslog_sender.sh
@@ -331,217 +216,106 @@ sudo bash scripts/setup_rsyslog_sender.sh
 Select mutual TLS and provide the same connection
 settings and certificate identities.
 
-The script verifies the certificates and
-configures encrypted forwarding.
+## Enable Remote Collection in SecBridge
 
-## Certificate Management
-
-Newly generated certificates use the following
-settings:
-
-| Certificate | RSA Key Size | Validity |
-| --- | --- | --- |
-| Certificate Authority | 4096-bit | 365 days |
-| Server | 2048-bit | 365 days |
-| Client | 2048-bit | 365 days |
-
-Certificates are stored in:
-
-```text
-/etc/rsyslog.d/certs/
-```
-
-| File | Purpose |
-| --- | --- |
-| `ca.crt` | Public CA certificate |
-| `ca.key` | CA private key |
-| `server.crt` | Receiver certificate |
-| `server.key` | Receiver private key |
-| `client.csr` | Client certificate signing request |
-| `client.crt` | Signed client certificate |
-| `client.key` | Client private key |
-
-Check client certificate expiration:
-
-```bash
-sudo openssl x509 \
-  -in /etc/rsyslog.d/certs/client.crt \
-  -noout -subject -issuer -dates
-```
-
-Use the corresponding certificate path to check
-the server or CA certificate.
-
-Verify the client certificate:
-
-```bash
-sudo openssl verify \
-  -purpose sslclient \
-  -CAfile /etc/rsyslog.d/certs/ca.crt \
-  /etc/rsyslog.d/certs/client.crt
-```
-
-Automatic certificate renewal and revocation
-management are not implemented.
-
-Administrators must manage certificate replacement
-before expiration.
-
-## Connect Remote Syslog to SecBridge
-
-On the receiving machine, update
-`config/config.yaml`:
+Add the receiver's log file to the Syslog input
+in `config/config.yaml`.
 
 ```yaml
 inputs:
   syslog:
     enabled: true
     paths:
+      - /var/log/syslog
+      - /var/log/auth.log
       - /var/log/secbridge/remote.log
 ```
 
-Preserve the remaining configuration sections.
+Remote Syslog events use the same normalization
+and routing pipeline as local Syslog events.
 
-Additional local Syslog files can also be included.
+## Verify Remote Collection
 
-Verify that the SecBridge user can read the file:
-
-```bash
-test -r /var/log/secbridge/remote.log && echo "Readable"
-```
-
-Start SecBridge:
-
-```bash
-source .venv/bin/activate
-python src/secbridge.py
-```
-
-See [Configuration](configuration.html) for
-additional settings.
-
-## Verify Remote Log Collection
-
-On the receiving machine, monitor incoming logs:
+Monitor the received log file on the receiver.
 
 ```bash
 sudo tail -n 0 -F /var/log/secbridge/remote.log
 ```
 
-On the sending machine, generate a test event:
+Generate a test event on the sender.
 
 ```bash
-logger -t secbridge_test "SecBridge remote Syslog test"
+logger -t secbridge_test "Remote Syslog verification"
 ```
 
-Verify that the message appears in the receiver's
-log file.
-
-If local storage is enabled, inspect normalized events:
-
-```bash
-tail -n 5 data/normalized.jsonl
-```
-
-If SIEM outputs are enabled, verify events at
-the configured destinations.
-
-See [Outputs](outputs.html) for destination-specific
-verification instructions.
+Confirm that the event appears on the receiver
+and is processed by SecBridge.
 
 ## Configuration Backup and Recovery
 
 The sender and receiver scripts request approval
 before replacing existing generated configurations.
 
-When replacement is approved, a timestamped
-backup is created.
+Approved replacements create timestamped backups.
 
-The scripts validate the new configuration
-before restarting Rsyslog.
+The scripts validate the configuration before
+restarting Rsyslog and attempt to restore the
+previous configuration if validation or startup fails.
 
-If validation or service startup fails, the
-previous configuration is restored, or the
-new configuration is removed if no previous
-file existed.
+Rollback does not remove installed packages,
+certificates, or collected logs.
 
-Rollback does not automatically remove installed
-packages, certificates, or log files.
+## Integration Scripts
 
-## Troubleshooting
+Integration scripts are located in `tests/integration/`.
 
-| Problem | Possible Solution |
+| Script | Purpose |
 | --- | --- |
-| OCSF setup fails | Verify dependencies, architecture, and internet connectivity |
-| Rsyslog fails to start | Validate configuration and inspect service logs |
-| Receiver is not listening | Verify the configured address and port |
-| Sender cannot connect | Verify network connectivity |
-| Certificate enrollment fails | Verify the CSR, hostname, and fingerprint |
-| TLS authentication fails | Verify certificate trust, identities, and expiration |
-| Remote log file is empty | Check sender and receiver configurations |
-| SecBridge cannot read logs | Verify file and directory access |
-| Normalized events are missing | Check input settings and OCSF validation |
+| `common.sh` | Shared testing functions |
+| `test_splunk.sh` | Live Splunk integration |
+| `test_wazuh.sh` | Live Wazuh integration |
+| `test_graylog.sh` | Live Graylog integration |
+| `test_routing.sh` | Simulated routing scenarios |
+| `test_multisource_routing.sh` | Multi-source routing verification |
+| `test_live_splunk_routing.sh` | Live Splunk routing verification |
 
-### Diagnostic Commands
+See [Testing](testing.html) for execution instructions,
+requirements, and verified results.
 
-Validate the Rsyslog configuration:
+## Diagnostics
+
+Validate the Rsyslog configuration.
 
 ```bash
 sudo rsyslogd -N1
 ```
 
-Inspect service status and logs:
+Check service status and recent errors.
 
 ```bash
 sudo systemctl status rsyslog
 sudo journalctl -u rsyslog -n 50 --no-pager
 ```
 
-Check listening ports:
+Verify configured listening ports.
 
 ```bash
 sudo ss -ltnp
 ```
 
-Test connectivity from the sender:
+## Current Limitations
 
-```bash
-nc -vz -w 5 RECEIVER_IP 6514
-```
-
-Replace the receiver address and port as needed.
-
-A successful TCP connection does not confirm
-successful TLS authentication or log delivery.
-
-## Security and Limitations
-
-- Prefer mutual TLS over standard TCP.
-- Verify certificate identities and fingerprints.
-- Protect private keys and CA credentials.
-- Never commit credentials or sensitive logs.
 - The OCSF installer targets Linux AMD64.
 - Rsyslog setup scripts require Debian-based Linux.
-- The receiver permits one configured mTLS client hostname.
-- Persistent disk-backed forwarding queues are not configured.
+- The receiver permits one configured mutual TLS client hostname.
 - Certificate renewal requires manual administration.
-- Remote log rotation and retention are not configured.
-- Configuration rollback does not reverse every system modification.
-
-See [Development](development.html) for planned
-improvements.
+- Persistent disk-backed forwarding queues are not configured.
+- Remote log rotation and retention require separate configuration.
 
 ## Related Documentation
 
 - [Getting Started](getting-started.html)
-- [Inputs](inputs.html)
 - [Configuration](configuration.html)
-- [Architecture](architecture.html)
+- [Inputs](inputs.html)
+- [Routing](routing.html)
 - [Testing](testing.html)
-
-## Additional Resources
-
-- [Rsyslog Documentation](https://www.rsyslog.com/doc/)
-- [OpenSSL Documentation](https://docs.openssl.org/)
-- [uv Documentation](https://docs.astral.sh/uv/)
-- [OCSF Toolkit](https://github.com/ocsf/ocsf-toolkit)
