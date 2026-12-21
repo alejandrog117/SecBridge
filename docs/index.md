@@ -15,20 +15,20 @@ layout: default
 
 SecBridge collects security logs from multiple sources,
 normalizes and validates them using the Open Cybersecurity
-Schema Framework (OCSF), and forwards them to supported
-SIEM platforms.
+Schema Framework (OCSF), and routes events to supported
+SIEM platforms or local storage.
 
-By converting different log formats into a common schema,
-SecBridge reduces the need for separate platform-specific
-connectors. Its modular architecture allows developers
-to add new inputs and outputs.
+Users can configure routing rules to control which
+events are forwarded, where they are sent, and
+whether they are stored locally.
 
 ## Features
 
 - OCSF 1.7.0 normalization and validation.
-- Continuous collection from multiple log sources.
-- Independently configurable inputs and outputs.
-- Optional local JSONL storage.
+- Continuous multi-source log collection.
+- Rules-based routing to multiple destinations.
+- Source, event type, and regular expression filtering.
+- Conditional local JSONL storage.
 - Remote Syslog collection over TCP and mutual TLS.
 - Log rotation and truncation handling.
 - Automated testing and continuous integration.
@@ -41,45 +41,21 @@ to add new inputs and outputs.
 | Zeek | Connection, DNS, HTTP |
 | Syslog | Authentication, Sudo, System |
 
-See [Inputs](inputs.html) for setup instructions.
+See [Inputs](inputs.html) for configuration instructions.
 
 ## Supported Outputs
 
 | Destination | Integration Method |
 | --- | --- |
-| Splunk | HTTP Event Collector (HEC) |
-| Wazuh | JSONL file and Wazuh log collector |
-| Graylog | GELF over UDP |
+| [Splunk](splunk.html) | HTTP Event Collector (HEC) |
+| [Wazuh](wazuh.html) | JSONL file collection |
+| [Graylog](graylog.html) | GELF over UDP |
 | Local Storage | JSONL file |
 
-Multiple destinations can be enabled simultaneously.
+Events can be routed to one or multiple destinations.
 
-See [Outputs](outputs.html) for setup instructions.
-
-## How It Works
-
-```text
-Suricata       Zeek       Syslog
-    |            |           |
-    +------------+-----------+
-                 |
-           Input Manager
-                 |
-        OCSF Normalization
-                 |
-          OCSF Validation
-                 |
-         Validated Events
-                 |
-    +------------+------------+------------+
-    |            |            |            |
-Local Storage  Splunk       Wazuh       Graylog
-```
-
-Only events that pass OCSF validation are stored
-or forwarded.
-
-See [Architecture](architecture.html) for details.
+See [Routing](routing.html) for filtering rules
+and destination selection.
 
 ## Getting Started
 
@@ -94,6 +70,7 @@ configure, and run SecBridge.
 | [Architecture](architecture.html) | Event processing and components |
 | [Configuration](configuration.html) | Configuration fields and examples |
 | [Inputs](inputs.html) | Log source setup |
+| [Routing](routing.html) | Filtering, routing rules, and storage |
 | [Outputs](outputs.html) | SIEM integration setup |
 | [Scripts](scripts.html) | Setup and automation scripts |
 | [Testing](testing.html) | Automated and integration tests |
@@ -101,12 +78,10 @@ configure, and run SecBridge.
 
 ## Project Status
 
-SecBridge was developed as a CSC 499 Senior Design project
-and is currently tested on Ubuntu using Python 3.14
-and OCSF 1.7.0.
+SecBridge is under active development and is currently
+tested on Ubuntu using Python 3.14 and OCSF 1.7.0.
 
-The project remains under active development and is
-not considered production-ready.
+SecBridge is not considered production-ready.
 
 ## Source Code
 

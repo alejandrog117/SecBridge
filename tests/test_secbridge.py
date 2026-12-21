@@ -323,3 +323,177 @@ def test_cli_custom_config(monkeypatch, tmp_path):
     secbridge.cli()
 
     main.assert_called_once_with(config_path)
+
+def test_routing_enabled(environment, capsys):
+    """Route a validated event to selected destinations."""
+
+    environment["config"]["routing"] = {
+        "enabled": True,
+        "rules": [
+            {
+                "name": "Suricata Flow",
+                "filters": {
+                    "source": "suricata",
+                    "event_type": "flow"
+                },
+                "outputs": ["splunk", "wazuh"],
+                "store": True
+            }
+        ]
+    }
+
+    secbridge.main()
+
+    captured = capsys.readouterr()
+
+    assert "Rules-based routing enabled" in captured.out
+
+    environment["output"].send.assert_called_once_with(
+        environment["normalized"],
+        ["splunk", "wazuh"]
+    )
+
+    saved = json.loads(
+        environment["storage_file"].read_text()
+    )
+
+    assert saved == environment["normalized"]
+
+
+def test_routing_without_storage(environment):
+    """Forward an event without saving it locally."""
+
+    environment["config"]["routing"] = {
+        "enabled": True,
+        "rules": [
+            {
+                "name": "Forward Only",
+                "filters": {"source": "suricata"},
+                "outputs": ["splunk"],
+                "store": False
+            }
+        ]
+    }
+
+    secbridge.main()
+
+    environment["output"].send.assert_called_once_with(
+        environment["normalized"],
+        ["splunk"]
+    )
+
+    assert environment["storage_file"].read_text() == ""
+
+
+def test_routing_storage_only(environment):
+    """Store an event without selecting SIEM destinations."""
+
+    environment["config"]["routing"] = {
+        "enabled": True,
+        "rules": [
+            {
+                "name": "Storage Only",
+                "filters": {"event_type": "flow"},
+                "outputs": [],
+                "store": True
+            }
+        ]
+    }
+
+    secbridge.main()
+
+    environment["output"].send.assert_called_once_with(
+        environment["normalized"],
+        []
+    )
+
+    saved = json.loads(
+        environment["storage_file"].read_text()
+    )
+
+    assert saved == environment["normalized"]
+
+
+def test_routing_unmatched_event(environment):
+    """Apply default routing to unmatched events."""
+
+    environment["config"]["routing"] = {
+        "enabled": True,
+        "rules": [
+            {
+                "name": "Zeek Only",
+                "filters": {"source": "zeek"},
+                "outputs": ["splunk"],
+                "store": False
+            }
+        ],
+        "default": {
+            "outputs": ["graylog"],
+            "store": True
+        }
+    }
+
+    secbridge.main()
+
+    environment["output"].send.assert_called_once_with(
+        environment["normalized"],
+        ["graylog"]
+    )
+
+    saved = json.loads(
+        environment["storage_file"].read_text()
+    )
+
+    assert saved == environment["normalized"]
+
+
+def test_routing_discard_event(environment):
+    """Discard matching events without storage or forwarding."""
+
+    environment["config"]["routing"] = {
+        "enabled": True,
+        "rules": [
+            {
+                "name": "Discard Flow",
+                "filters": {"event_type": "flow"},
+                "outputs": [],
+                "store": False
+            }
+        ]
+    }
+
+    secbridge.main()
+
+    environment["output"].send.assert_called_once_with(
+        environment["normalized"],
+        []
+    )
+
+    assert environment["storage_file"].read_text() == ""
+
+
+def test_routing_respects_global_storage(environment):
+    """Prevent routing from overriding disabled storage."""
+
+    environment["config"]["storage"]["enabled"] = False
+
+    environment["config"]["routing"] = {
+        "enabled": True,
+        "rules": [
+            {
+                "name": "Storage Requested",
+                "filters": {"source": "suricata"},
+                "outputs": ["splunk"],
+                "store": True
+            }
+        ]
+    }
+
+    secbridge.main()
+
+    assert not environment["storage_file"].exists()
+
+    environment["output"].send.assert_called_once_with(
+        environment["normalized"],
+        ["splunk"]
+    )

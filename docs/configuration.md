@@ -5,14 +5,18 @@ layout: default
 
 # Configuration
 
-SecBridge uses a YAML configuration file to control
-log collection, local storage, and SIEM forwarding.
+SecBridge uses a single YAML configuration file to
+control log collection, routing, local storage,
+and SIEM forwarding.
 
 ## Configuration File
 
+Configuration files are located in the `config/`
+directory under the SecBridge project root.
+
 | File | Purpose |
 | --- | --- |
-| `config/config.example.yaml` | Default configuration template |
+| `config/config.example.yaml` | Configuration template |
 | `config/config.yaml` | User-specific configuration |
 
 Create and edit the local configuration file.
@@ -27,46 +31,45 @@ The local configuration file is excluded from Git.
 Do not store authentication tokens or passwords
 directly in the YAML file.
 
-### Configuration Loading
+## Configuration Loading
 
-SecBridge loads configuration files in the following order:
+SecBridge loads one configuration file at startup
+using the following order.
 
 1. A custom file specified using `--config`.
 2. `config/config.yaml`, if it exists.
 3. `config/config.example.yaml` as a fallback.
 
-To use a custom configuration:
+To use a custom configuration file:
 
 ```bash
 python src/secbridge.py --config /path/to/config.yaml
 ```
 
-The default configuration files are located relative
-to the SecBridge project directory.
+Relative storage and Wazuh output paths are resolved
+from the SecBridge project directory.
 
-Relative input, storage, and output paths are resolved
-from the project directory.
+Use absolute paths for input log files and directories.
 
-Restart SecBridge after changing its configuration.
+Restart SecBridge after modifying the configuration.
 
 ## Configuration Structure
 
-The following three sections are required.
+| Section | Required | Purpose |
+| --- | --- | --- |
+| `inputs` | Yes | Log collection |
+| `storage` | Yes | Local JSONL storage |
+| `outputs` | Yes | SIEM destinations |
+| `routing` | No | Event filtering and destination selection |
 
-| Section | Purpose |
-| --- | --- |
-| `inputs` | Security log collection |
-| `storage` | Optional local JSONL storage |
-| `outputs` | SIEM forwarding |
-
-Each section must be a valid YAML mapping.
+Each section must be a YAML mapping.
 
 Use `true` or `false` to enable or disable components.
 
 ## Minimal Working Configuration
 
-The following example collects Suricata events and
-stores validated OCSF events locally without a SIEM.
+The following configuration collects Suricata events
+and stores normalized OCSF events locally.
 
 ```yaml
 inputs:
@@ -74,281 +77,197 @@ inputs:
     enabled: true
     path: /var/log/suricata/eve.json
 
-  zeek:
-    enabled: false
-    path: /opt/zeek/logs/current/
-
-  syslog:
-    enabled: false
-    paths:
-      - /var/log/syslog
-      - /var/log/auth.log
-
 storage:
   enabled: true
   path: data/normalized.jsonl
 
-outputs:
-  splunk:
-    enabled: false
-
-  wazuh:
-    enabled: false
-
-  graylog:
-    enabled: false
+outputs: {}
 ```
 
-Suricata must be installed and generating EVE JSON logs
-at the configured location.
+Suricata must be generating EVE JSON logs at the
+configured location.
+
+No SIEM connection or additional SecBridge
+configuration file is required.
 
 ## Input Settings
 
 Multiple inputs can be enabled simultaneously.
 
-| Input | Field | Purpose |
+| Input | Path Field | Example |
 | --- | --- | --- |
-| Suricata | `enabled` | Enable or disable collection |
-| Suricata | `path` | EVE JSON log file |
-| Zeek | `enabled` | Enable or disable collection |
-| Zeek | `path` | Directory containing Zeek JSON logs |
-| Syslog | `enabled` | Enable or disable collection |
-| Syslog | `paths` | List of Syslog files |
+| Suricata | `path` | `/var/log/suricata/eve.json` |
+| Zeek | `path` | `/opt/zeek/logs/current/` |
+| Syslog | `paths` | `/var/log/syslog`, `/var/log/auth.log` |
 
-Enable at least one supported input and provide its
-corresponding log location.
+Each enabled input requires its corresponding
+log file or directory.
 
-### Remote Syslog
-
-Remote Syslog collection requires a configured
-Rsyslog receiver.
-
-Add the receiver's log file to the Syslog paths.
+Syslog accepts a list of log files.
 
 ```yaml
 inputs:
   syslog:
     enabled: true
     paths:
-      - /var/log/secbridge/remote.log
+      - /var/log/syslog
+      - /var/log/auth.log
 ```
 
-SecBridge monitors the received log file rather than
-directly listening for Syslog network connections.
+Remote Syslog collection requires an Rsyslog receiver.
+Add the receiver's log file to `paths`.
 
-See [Inputs](inputs.html) for log source setup.
+See [Inputs](inputs.html) for source-specific setup.
 
-## Local Storage Settings
+## Local Storage
 
-| Field | Example | Purpose |
+```yaml
+storage:
+  enabled: true
+  path: data/normalized.jsonl
+```
+
+| Field | Required | Purpose |
 | --- | --- | --- |
-| `enabled` | `true` | Enable or disable local storage |
-| `path` | `data/normalized.jsonl` | Normalized event file |
+| `enabled` | Yes | Enable or disable local storage |
+| `path` | When enabled | Destination JSONL file |
 
-The `enabled` field is required. Provide `path`
-when local storage is enabled.
+Validated events selected for storage are appended
+to the configured file.
 
-Validated events are appended to the configured JSONL file.
-
-Local storage operates independently of SIEM forwarding.
-
-Disabling storage does not delete previously saved events.
-Previously stored events are not automatically forwarded
-when a SIEM output is enabled.
+Disabling storage does not delete existing events.
+Previously stored events are not automatically
+forwarded when a SIEM is enabled.
 
 Automatic retention and storage rotation are not
 currently implemented.
 
 ## Output Settings
 
-Multiple SIEM outputs can be enabled simultaneously.
+Multiple SIEM destinations can be enabled simultaneously.
+
+```yaml
+outputs:
+  splunk:
+    enabled: false
+    url: https://localhost:8088
+    token_env: SPLUNK_HEC_TOKEN
+    verify_ssl: true
+
+  wazuh:
+    enabled: true
+    path: data/wazuh_events.jsonl
+
+  graylog:
+    enabled: true
+    host: localhost
+    port: 12201
+    protocol: udp
+    compression: true
+    chunking: true
+```
 
 Disabled outputs do not require connection settings.
 
-### Splunk
+| Destination | Configuration Fields | Setup |
+| --- | --- | --- |
+| Splunk | `url`, `token_env`, `verify_ssl` | [Splunk](splunk.html) |
+| Wazuh | `path` | [Wazuh](wazuh.html) |
+| Graylog | `host`, `port`, `protocol`, `compression`, `chunking` | [Graylog](graylog.html) |
+
+Use separate files for local storage and Wazuh
+output to prevent duplicate writes.
+
+See [Outputs](outputs.html) for destination requirements.
+
+## Routing and Filtering
+
+Routing controls which validated events are forwarded
+to each destination and stored locally.
 
 ```yaml
-splunk:
+routing:
   enabled: true
-  url: https://localhost:8088
-  token_env: SPLUNK_HEC_TOKEN
-  verify_ssl: true
+
+  rules:
+    - name: Failed Authentication
+      filters:
+        source: syslog
+        event_type: authentication
+        regex: 'Failed password'
+      outputs:
+        - wazuh
+        - graylog
+      store: true
+
+  default:
+    outputs: []
+    store: true
 ```
 
-| Field | Purpose |
-| --- | --- |
-| `enabled` | Enable or disable forwarding |
-| `url` | HTTP Event Collector address |
-| `token_env` | Environment variable containing the HEC token |
-| `verify_ssl` | Enable or disable certificate verification |
-
-Provide the destination URL and HEC token environment
-variable when configuring Splunk.
-
-Keep certificate verification enabled.
-
-### Wazuh
-
-```yaml
-wazuh:
-  enabled: true
-  path: data/wazuh_events.jsonl
-```
-
-| Field | Purpose |
-| --- | --- |
-| `enabled` | Enable or disable the Wazuh output |
-| `path` | JSONL file monitored by Wazuh |
-
-Wazuh requires a configured agent or manager log collector.
-
-Use separate files for local storage and Wazuh output
-to avoid duplicate writes.
-
-### Graylog
-
-```yaml
-graylog:
-  enabled: true
-  host: localhost
-  port: 12201
-  protocol: udp
-  compression: true
-  chunking: true
-```
-
-| Field | Purpose |
-| --- | --- |
-| `enabled` | Enable or disable forwarding |
-| `host` | Graylog hostname or IP address |
-| `port` | GELF input port |
-| `protocol` | Transport protocol (UDP only) |
-| `compression` | Enable GELF compression |
-| `chunking` | Enable GELF message chunking |
-
-Graylog requires a configured GELF UDP input.
-
-UDP does not guarantee delivery or provide encryption.
-
-Place the desired output settings under the `outputs`
-section of the configuration file.
-
-See [Outputs](outputs.html) for destination setup.
-
-## Event Routing and Filtering
-
-SecBridge currently uses a shared event processing pipeline.
-
-```text
-Enabled Inputs
-      |
-OCSF Normalization
-      |
-OCSF Validation
-      |
-Validated Event
-      |
-      +-- Local Storage (if enabled)
-      +-- Splunk (if enabled)
-      +-- Wazuh (if enabled)
-      +-- Graylog (if enabled)
-```
+This example forwards matching failed authentication
+events to Wazuh and Graylog while storing all
+validated events locally.
 
 ### Routing Behavior
 
-- Enabled inputs are monitored concurrently.
-- Unsupported or invalid events are not forwarded.
-- Validated events are stored locally if enabled.
-- Each validated event is sent to all enabled outputs.
-- Output handlers are called sequentially.
-- An exception in one output does not prevent attempts
-  to send the event to other enabled outputs.
+- Routing is disabled by default.
+- Disabled routing forwards events to all enabled outputs.
+- Global storage and output settings take precedence.
+- All filters within a rule must match.
+- Matching rules combine their destinations.
+- Duplicate destinations are removed.
+- Unmatched events follow the default configuration.
 
-### Forwarding Frequency
+Events are processed individually without a configurable
+forwarding interval or batch size.
 
-Events are processed and forwarded individually
-as they are collected and validated.
+Network interface selection follows the operating
+system's routing table.
 
-There is no configurable forwarding interval
-or batch size.
+See [Routing](routing.html) for supported filters,
+routing priority, and additional examples.
 
-### Routing Priority
+## Additional Requirements
 
-Outputs are processed in their configuration order.
+SecBridge requires one primary YAML configuration file.
 
-Configurable routing priorities are not currently supported.
+External integrations may require additional setup.
 
-### Destination Filtering
-
-Per-destination filtering is not currently supported.
-
-Users can enable or disable entire output destinations,
-but cannot assign specific event types or log sources
-to individual destinations.
-
-### Network Interface
-
-SecBridge does not provide a network interface
-selection setting for SIEM forwarding.
-
-Outgoing network traffic follows the operating
-system's routing configuration.
-
-## Additional Configuration
-
-SecBridge uses one primary YAML configuration file.
-
-Additional settings may be required by external integrations.
-
-| Integration | Additional Configuration |
+| Integration | Requirement |
 | --- | --- |
 | Suricata | EVE JSON logging |
 | Zeek | JSON logging |
-| Remote Syslog | Rsyslog receiver and optional TLS certificates |
-| Splunk | HEC configuration and authentication token |
-| Wazuh | Agent or manager log collector |
+| Remote Syslog | Rsyslog receiver |
+| Splunk | HEC configuration and token |
+| Wazuh | Configured JSONL log collector |
 | Graylog | GELF UDP input |
-
-### Splunk Authentication
-
-For the default HEC token environment variable:
-
-```bash
-read -rsp "Splunk HEC token: " SPLUNK_HEC_TOKEN
-echo
-export SPLUNK_HEC_TOKEN
-```
-
-The environment variable name must match `token_env`.
-
-Start SecBridge from the same terminal.
 
 ## Configuration Validation
 
-Check YAML syntax before starting SecBridge.
+SecBridge validates required configuration sections
+and enabled routing rules during startup.
+
+Routing validation includes filter names, regular
+expression syntax, output destinations, and
+storage settings.
+
+Complete field-level validation for all input and
+output settings is not currently implemented.
+
+Start SecBridge using the configured settings.
 
 ```bash
-python -c "import yaml; yaml.safe_load(open('config/config.yaml')); print('Valid YAML')"
+python -u src/secbridge.py
 ```
 
-SecBridge checks that the configuration contains
-the required `inputs`, `storage`, and `outputs` mappings.
-
-Complete field-level and type validation is not
-currently implemented.
-
-Start SecBridge with the intended configuration.
-
-```bash
-python src/secbridge.py --config config/config.yaml
-```
-
-Generate new supported events and verify that they
-appear in the enabled destinations.
+Verify the startup messages for enabled inputs,
+outputs, storage, and routing rules.
 
 ## Related Documentation
 
 - [Getting Started](getting-started.html)
 - [Inputs](inputs.html)
+- [Routing](routing.html)
 - [Outputs](outputs.html)
 - [Architecture](architecture.html)

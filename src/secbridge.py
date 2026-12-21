@@ -6,7 +6,8 @@ from config_loader import load_config, resolve_path
 from inputs.manager import InputManager
 from ocsf.mappers.registry import normalize_event
 from ocsf.validator import validate_ocsf_event, check_ocsf_dependencies
-from outputs.manager import OutputManager
+from outputs.manager import OutputManager, OUTPUT_HANDLERS
+from routing.manager import RoutingManager
 
 
 def main(config_path=None):
@@ -25,6 +26,20 @@ def main(config_path=None):
         print(f"SecBridge: {error}")
         print("SecBridge: Run ./scripts/setup_ocsf.sh first.")
         return
+
+    # Initialize the routing manager
+    routing_manager = RoutingManager(
+        config.get("routing", {}),
+        OUTPUT_HANDLERS
+    )
+
+    if routing_manager.enabled:
+        print(
+            f"SecBridge: Rules-based routing enabled "
+            f"({len(routing_manager.rules)} rules loaded)."
+        )
+    else:
+        print("SecBridge: Rules-based routing disabled.")
 
     # Local storage configuration
     storage_config = config["storage"]
@@ -97,8 +112,14 @@ def main(config_path=None):
                 )
                 continue
 
-            # Save validated events locally
-            if output_file is not None:
+            # Evaluate routing rules using the original event
+            destinations, store = routing_manager.route(
+                source,
+                event
+            )
+
+            # Save validated events when permitted by routing
+            if output_file is not None and store:
                 try:
                     with open(
                         output_file, "a", encoding="utf-8"
@@ -110,8 +131,11 @@ def main(config_path=None):
                 except Exception as error:
                     print(f"SecBridge: Storage error: {error}")
 
-            # Forward validated events to all enabled outputs
-            output_manager.send(ocsf_event)
+            # Forward validated events to selected outputs
+            if destinations is None:
+                output_manager.send(ocsf_event)
+            else:
+                output_manager.send(ocsf_event, destinations)
 
     except KeyboardInterrupt:
         print("\nSecBridge: Shutting down...")

@@ -41,3 +41,55 @@ outputs:
     protocol: udp
     compression: true
     chunking: true
+
+# Rules-Based Event Routing
+routing:
+  # Disable routing to forward events to all enabled outputs
+  enabled: false
+
+  # All specified filters within a rule must match.
+  # Multiple matching rules combine their destinations.
+  # Only globally enabled outputs receive events.
+
+  rules:
+
+    # Route Suricata alerts to multiple SIEMs
+    - name: Suricata Security Alerts
+      filters:
+        source: suricata
+        event_type: alert
+      outputs:
+        - splunk
+        - wazuh
+      store: true
+
+    # Route DNS events from any source to Graylog
+    - name: DNS Monitoring
+      filters:
+        event_type: dns
+      outputs:
+        - graylog
+      store: true
+
+    # Route failed authentication attempts using regex
+    - name: Failed Authentication
+      filters:
+        source: syslog
+        regex: 'Failed password|authentication failure'
+      outputs:
+        - splunk
+        - graylog
+      store: true
+
+    # Route Zeek events to Splunk without local storage
+    - name: Zeek Network Monitoring
+      filters:
+        source: zeek
+      outputs:
+        - splunk
+      store: false
+
+  # Behavior when no routing rules match
+  default:
+    outputs: []
+    store: true

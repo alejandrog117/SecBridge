@@ -8,72 +8,21 @@ layout: default
 SecBridge forwards validated OCSF events to Splunk
 using the HTTP Event Collector (HEC).
 
-## Requirements
-
-- A running Splunk Enterprise installation.
-- An enabled HTTP Event Collector.
-- A valid HEC token.
-- Network connectivity between SecBridge and Splunk.
-- At least one enabled SecBridge input.
-
-For Splunk installation instructions, see the
-[official Splunk documentation](https://docs.splunk.com/).
-
-Complete the SecBridge
-[Getting Started](getting-started.html) instructions
-before continuing.
-
-## Data Flow
-
-```text
-SecBridge
-    |
-Validated OCSF Event
-    |
-HTTP Event Collector
-    |
-Splunk Index
-    |
-Search & Reporting
-```
-
-## Network Ports
-
-| Service | Default Port | Purpose |
-| --- | --- | --- |
-| Web Interface | 8000/TCP | Splunk configuration and searches |
-| HTTP Event Collector | 8088/TCP | SecBridge event forwarding |
-| Management API | 8089/TCP | Integration testing |
-
-Only the HEC port is required for normal
-SecBridge forwarding.
-
 ## 1. Create a Splunk Index
 
-Open the Splunk web interface.
+Open Splunk Web at `http://localhost:8000` or your
+configured Splunk address.
 
-For a default local installation:
-
-```text
-http://localhost:8000
-```
-
-1. Navigate to Settings > Indexes.
-2. Select New Index.
+1. Navigate to **Settings > Indexes**.
+2. Select **New Index**.
 3. Enter `secbridge` as the index name.
-4. Select Events as the index data type.
+4. Select **Events** as the data type.
 5. Save the index.
-
-A different index name may be used.
-Adjust the following instructions and searches accordingly.
 
 ## 2. Enable HTTP Event Collector
 
-Navigate to:
-
-Settings > Data Inputs > HTTP Event Collector
-
-Open Global Settings and configure:
+Navigate to **Settings > Data Inputs > HTTP Event Collector**
+and open **Global Settings**.
 
 | Setting | Value |
 | --- | --- |
@@ -85,29 +34,20 @@ Save the settings.
 
 ## 3. Create an HEC Token
 
-From the HTTP Event Collector page:
+From the HTTP Event Collector page, select **New Token**.
 
-1. Select New Token.
-2. Enter `SecBridge` as the token name.
-3. Continue to the input settings.
-4. Select `_json` as the source type.
-5. Select `secbridge` as the default index.
-6. Allow access to the `secbridge` index.
-7. Review and create the token.
-8. Copy the generated token.
+| Setting | Value |
+| --- | --- |
+| Name | SecBridge |
+| Source Type | `_json` |
+| Default Index | `secbridge` |
+| Allowed Index | `secbridge` |
 
-Keep the token private. Do not include it in
-configuration files, documentation, or Git commits.
+Review the settings, create the token, and copy its value.
 
 ## 4. Configure SecBridge
 
-From the SecBridge project directory:
-
-```bash
-nano config/config.yaml
-```
-
-Update the Splunk settings under `outputs`:
+Update the `outputs` section in `config/config.yaml`.
 
 ```yaml
 outputs:
@@ -118,45 +58,23 @@ outputs:
     verify_ssl: true
 ```
 
-Preserve the remaining configuration sections.
+Replace `localhost` with the Splunk server's hostname
+when running Splunk on another machine.
 
-### Configuration Fields
+| Field | Description |
+| --- | --- |
+| `enabled` | Enable Splunk forwarding |
+| `url` | Splunk HEC address |
+| `token_env` | Environment variable containing the HEC token |
+| `verify_ssl` | Verify HTTPS certificates |
 
-| Field | Required | Default | Description |
-| --- | --- | --- | --- |
-| `enabled` | Yes | None | Enables Splunk forwarding |
-| `url` | Yes | None | Splunk HEC address |
-| `token_env` | No | SPLUNK_HEC_TOKEN | Token environment variable |
-| `verify_ssl` | No | true | HTTPS certificate verification |
-
-Replace `localhost` with the Splunk server hostname
-or IP address for remote installations.
-
-SecBridge automatically appends the following endpoint
-if it is not already present:
-
-```text
-/services/collector/event
-```
-
-Use either the base HEC address or the complete
-event endpoint.
-
-Keep certificate verification enabled and use a
-trusted certificate matching the configured hostname.
-
-Disabling verification should only be considered
-in a controlled testing environment.
+Keep certificate verification enabled. Configure a trusted
+certificate when using HTTPS.
 
 ## 5. Configure Authentication
 
-Activate the virtual environment:
-
-```bash
-source .venv/bin/activate
-```
-
-Enter the HEC token without displaying it:
+From the SecBridge project directory, enter the HEC token
+without displaying it in the terminal.
 
 ```bash
 read -rsp "Splunk HEC token: " SPLUNK_HEC_TOKEN
@@ -164,163 +82,130 @@ echo
 export SPLUNK_HEC_TOKEN
 ```
 
-The environment variable name must match `token_env`
-in the configuration file.
+The environment variable name must match `token_env`.
 
-Run SecBridge from the same terminal.
+Keep authentication tokens out of configuration files
+and Git commits.
 
-## 6. Run SecBridge
+## 6. Configure Event Routing
+
+When routing is disabled, Splunk receives all validated
+events while its output is enabled.
+
+The following example forwards Suricata alerts to Splunk
+and stores all events locally when storage is enabled.
+
+```yaml
+routing:
+  enabled: true
+
+  rules:
+    - name: Suricata Security Alerts
+      filters:
+        source: suricata
+        event_type: alert
+      outputs:
+        - splunk
+      store: true
+
+  default:
+    outputs: []
+    store: true
+```
+
+Additional rules can forward events from Zeek and Syslog.
+
+See [Event Routing](routing.html) for supported filters
+and rule behavior.
+
+## 7. Run SecBridge
+
+Start SecBridge from the same terminal containing
+the exported HEC token.
 
 ```bash
+source .venv/bin/activate
 python src/secbridge.py
 ```
 
-Generate new events using an enabled input.
+Generate a new event that matches the configured
+routing rules.
 
-For example, if Syslog is enabled:
-
-```bash
-logger -t secbridge_test "Splunk integration test"
-```
-
-See [Inputs](inputs.html) for Suricata and Zeek
-event generation examples.
-
-A successful HEC response produces the following
-SecBridge message:
+Successful HEC acceptance produces the following message.
 
 ```text
 SecBridge: Event forwarded to Splunk
 ```
 
-This confirms HEC acceptance but does not guarantee
-that the event has been indexed.
+## 8. Verify Events in Splunk
 
-## 7. Verify Events in Splunk
+Open **Search & Reporting** and select a time range
+containing the generated events.
 
-Open Search & Reporting and select an appropriate
-time range.
-
-### Display All SecBridge Events
+### All SecBridge Events
 
 ```spl
-index=secbridge source=SecBridge
+index=secbridge source="SecBridge"
 ```
 
 ### Display OCSF Fields
 
 ```spl
-index=secbridge source=SecBridge
-| spath
-| table _time metadata.product.name class_uid activity_id type_uid severity_id
+index=secbridge source="SecBridge"
+| table _time metadata.product.name class_uid severity message
 ```
 
-### Filter by Input Source
+### Authentication Events
 
 ```spl
-index=secbridge source=SecBridge
-| spath
-| search metadata.product.name="Suricata"
+index=secbridge source="SecBridge" class_uid=3002
 ```
 
-Replace `Suricata` with `Zeek` or `Syslog`
-as needed.
-
-### Filter by OCSF Class
-
-The following example displays DNS events:
+### Event Count by Source
 
 ```spl
-index=secbridge source=SecBridge
-| spath
-| search class_uid=4003
-```
-
-See [Inputs](inputs.html) for supported OCSF classes.
-
-### Count Events by Source
-
-```spl
-index=secbridge source=SecBridge
-| spath
+index=secbridge source="SecBridge"
 | stats count by metadata.product.name
 ```
 
-### Verify OCSF Version
-
-```spl
-index=secbridge source=SecBridge
-| spath
-| stats count by metadata.version
-```
-
-The expected OCSF version is 1.7.0.
-
-## HEC Payload
-
-SecBridge wraps each normalized event in an
-HEC-compatible JSON payload.
-
-| Field | Value |
-| --- | --- |
-| `source` | SecBridge |
-| `sourcetype` | _json |
-| `event` | Complete normalized OCSF event |
-
-The HEC token is included in the HTTP Authorization
-header.
-
-The current implementation uses a 10-second
-HTTP request timeout.
-
 ## Integration Testing
 
-SecBridge includes an automated Splunk integration test.
+Run the Splunk integration test to verify event
+normalization, forwarding, and indexing.
 
 ```bash
 bash tests/integration/test_splunk.sh
 ```
 
-The test requires a configured Splunk installation,
-HEC access, and authorized management API access.
+Run the live routing test to verify selective forwarding
+and conditional local storage.
 
-See [Testing](testing.html) for complete test
-configuration and execution instructions.
+```bash
+bash tests/integration/test_live_splunk_routing.sh
+```
+
+The routing test provides a Splunk search to confirm
+that the expected events were indexed.
+
+| Port | Purpose |
+| --- | --- |
+| 8000 | Splunk Web |
+| 8088 | HTTP Event Collector |
+| 8089 | Management API used by the indexing test |
 
 ## Troubleshooting
 
-| Problem | Possible Solution |
+| Problem | Check |
 | --- | --- |
-| Missing token | Verify the environment variable is configured. |
-| Invalid token | Check the HEC token and its permissions. |
-| Connection refused | Verify HEC is enabled and the port is correct. |
-| Connection timeout | Check network connectivity. |
-| Certificate error | Verify certificate trust and hostname. |
-| No search results | Check the index, token permissions, and time range. |
-| Missing OCSF fields | Verify JSON field extraction. |
-| Integration test fails | Verify HEC and management API access. |
-
-Restart SecBridge after modifying its configuration.
-
-## Security and Limitations
-
-- Use HTTPS with trusted certificates.
-- Keep HEC tokens private.
-- Restrict HEC access to authorized machines.
-- Automatic delivery retries are not implemented.
-- Persistent output queues are not implemented.
-- Splunk indexer acknowledgment is not implemented.
-
-After stopping SecBridge, remove the token from
-the current shell when it is no longer needed:
-
-```bash
-unset SPLUNK_HEC_TOKEN
-```
+| Missing token | Export the configured environment variable |
+| Connection refused | Verify the HEC address, port, and global settings |
+| Certificate error | Verify the server certificate and trusted CA |
+| HEC rejects events | Check token permissions and allowed indexes |
+| Events missing | Check routing rules, index, and search time range |
 
 ## Related Documentation
 
-- [Outputs](outputs.html)
 - [Configuration](configuration.html)
-- [Inputs](inputs.html)
+- [Outputs](outputs.html)
+- [Event Routing](routing.html)
 - [Testing](testing.html)

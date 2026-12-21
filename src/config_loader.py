@@ -33,14 +33,21 @@ def load_config(config_path=None):
             "SecBridge configuration must be a YAML mapping."
         )
 
+    # Validate required configuration sections
     for section in ("inputs", "storage", "outputs"):
         if section not in config or not isinstance(config[section], dict):
             raise ValueError(
                 f"Missing or invalid configuration section: {section}"
             )
 
-    return config
+    # Validate optional routing configuration
+    if "routing" in config:
+        if not isinstance(config["routing"], dict):
+            raise ValueError(
+                "Invalid configuration section: routing"
+            )
 
+    return config
 
 def resolve_path(path):
     """Resolve relative paths from the project root."""
